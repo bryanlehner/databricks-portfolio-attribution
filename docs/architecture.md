@@ -83,6 +83,18 @@ Medians, in seconds; the 30 million row column is from three runs, the others fr
 **The Python check was the bottleneck.** It pulls every row onto one machine. At 1.5 million rows it was already
 the slowest step. At 30 million, in one attempt, Python crashed 18 minutes into the run, most likely out of memory.
 
+**With enough memory, the full check does finish.** `scripts/run_scale_check.py` ran the same check on a DGX Spark, a
+desktop machine with 128 GB of memory, using local Spark on 8 processor cores and no GPU. One run of each size:
+
+| | 150,000 rows | 1.5 million | 30 million |
+|---|---|---|---|
+| Python, every row | 1.4 s | 8.3 s | 147.3 s |
+| SQL for all, Python for 100 portfolios | 2.9 s | 3.0 s | 3.8 s |
+| Peak memory of the Python process | 0.3 GB | 1.7 GB | 32.4 GB |
+
+Every portfolio matched. Python's memory grew almost in step with the rows, which fits the out-of-memory explanation
+but doesn't prove it. Spark needed up to 12.3 GB more. It is a different machine and Spark setup, so the times don't compare the two platforms.
+
 Now SQL confirms, for every portfolio, that all its rows reached Gold and its attribution adds up to its gap. Python
 recalculates 100 portfolios in full. The trade: a calculation error that affects only portfolios outside the sample, and still adds up, could be missed.
 
