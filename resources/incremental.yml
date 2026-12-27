@@ -1,0 +1,64 @@
+# SIMULATED DATA. Loads new files only, in a schema of its own. Runs only when started.
+resources:
+  schemas:
+    incremental:
+      catalog_name: ${var.catalog}
+      name: lf_incremental
+      comment: Lehner Finance incremental loading demo. SIMULATED DATA.
+
+  volumes:
+    landing:
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.incremental.name}
+      name: landing
+      comment: Daily files from the simulated feed. SIMULATED DATA.
+
+  pipelines:
+    incremental_tables:
+      name: Lehner Finance incremental (simulated)
+      catalog: ${var.catalog}
+      schema: ${resources.schemas.incremental.name}
+      serverless: true
+      continuous: false
+      root_path: ../src
+      libraries:
+        - glob:
+            include: ../src/incremental_pipeline.py
+      configuration:
+        demo.catalog: ${var.catalog}
+        demo.schema: ${resources.schemas.incremental.name}
+        demo.landing: /Volumes/${var.catalog}/${resources.schemas.incremental.name}/${resources.volumes.landing.name}
+
+  jobs:
+    incremental_load:
+      name: Lehner Finance incremental load (simulated)
+      description: >-
+        SIMULATED DATA. Delivers one stage of files, loads only what is new, and compares the
+        published results with an independent calculation.
+      max_concurrent_runs: 1
+      timeout_seconds: 1800
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: schema
+          default: ${resources.schemas.incremental.name}
+        - name: stage
+          default: "1"
+      tasks:
+        - task_key: land_files
+          notebook_task:
+            notebook_path: ../notebooks/08_land_files.py
+          max_retries: 0
+          disable_auto_optimization: true
+        - task_key: update_tables
+          depends_on:
+            - task_key: land_files
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.incremental_tables.id}
+        - task_key: check_results
+          depends_on:
+            - task_key: update_tables
+          notebook_task:
+            notebook_path: ../notebooks/09_check_incremental.py
+          max_retries: 0
+          disable_auto_optimization: true

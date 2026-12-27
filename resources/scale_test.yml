@@ -1,0 +1,32 @@
+# SIMULATED DATA. Times two designs on many simulated portfolios. Runs only when started.
+# Large runs use a lot of compute: on Databricks Free Edition they count against a daily limit.
+resources:
+  schemas:
+    scale:
+      catalog_name: ${var.catalog}
+      name: lf_scale
+      comment: Lehner Finance scale test. SIMULATED DATA.
+
+  jobs:
+    scale_test:
+      name: Lehner Finance scale test (simulated)
+      description: SIMULATED DATA. Builds, times and checks two designs at a chosen size.
+      max_concurrent_runs: 1
+      timeout_seconds: 3600
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: schema
+          default: ${resources.schemas.scale.name}
+        - name: portfolios # 1,500 rows each
+          default: "10"
+        - name: repeats
+          default: "1"
+        - name: python_check_limit # largest size at which Python rechecks every portfolio
+          default: "1000"
+      tasks:
+        - task_key: measure
+          notebook_task:
+            notebook_path: ../notebooks/10_scale_test.py
+          max_retries: 0
+          disable_auto_optimization: true

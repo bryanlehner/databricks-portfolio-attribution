@@ -1,0 +1,748 @@
+{
+  "version": 2,
+  "config": {
+    "sample_questions": [
+      {
+        "id": "10000000000000000000000000000001",
+        "question": [
+          "Why did the desk underperform the benchmark in December?"
+        ]
+      },
+      {
+        "id": "10000000000000000000000000000002",
+        "question": [
+          "Which sector was the largest drag?"
+        ]
+      },
+      {
+        "id": "10000000000000000000000000000003",
+        "question": [
+          "Show the five worst active-return days."
+        ]
+      },
+      {
+        "id": "10000000000000000000000000000004",
+        "question": [
+          "What was the maximum desk drawdown?"
+        ]
+      },
+      {
+        "id": "10000000000000000000000000000005",
+        "question": [
+          "Which sectors were overweight versus the benchmark?"
+        ]
+      },
+      {
+        "id": "10000000000000000000000000000006",
+        "question": [
+          "Were there any data-quality issues in the source data?"
+        ]
+      }
+    ]
+  },
+  "data_sources": {
+    "tables": [
+      {
+        "identifier": "{catalog}.{schema}.daily_performance",
+        "description": [
+          "SIMULATED DATA. One row per trading day: value, return and drawdown for the desk and the benchmark. Use for specific days and custom date ranges."
+        ],
+        "column_configs": [
+          {
+            "column_name": "active_daily_return",
+            "description": [
+              "Fraction, so 0.01 is 1%. Desk return minus benchmark return that day. Do not add up across days."
+            ],
+            "synonyms": [
+              "excess return",
+              "relative return"
+            ]
+          },
+          {
+            "column_name": "benchmark_daily_return",
+            "description": [
+              "Fraction, so 0.01 is 1%. Benchmark return that day."
+            ]
+          },
+          {
+            "column_name": "benchmark_drawdown",
+            "description": [
+              "Fraction, so 0.01 is 1%. Benchmark fall from its highest value so far."
+            ]
+          },
+          {
+            "column_name": "benchmark_open_value",
+            "description": [
+              "Dollars. Benchmark value before that day's return."
+            ]
+          },
+          {
+            "column_name": "benchmark_value",
+            "description": [
+              "Dollars. Benchmark value at the close."
+            ]
+          },
+          {
+            "column_name": "desk_drawdown",
+            "description": [
+              "Fraction, so 0.01 is 1%. Desk fall from its highest value so far. Zero or negative; the lowest value is the maximum drawdown."
+            ],
+            "synonyms": [
+              "drawdown",
+              "fall from peak"
+            ]
+          },
+          {
+            "column_name": "desk_open_value",
+            "description": [
+              "Dollars. Desk value before that day's return."
+            ]
+          },
+          {
+            "column_name": "desk_value",
+            "description": [
+              "Dollars. Desk value at the close."
+            ],
+            "synonyms": [
+              "portfolio value",
+              "account value"
+            ]
+          },
+          {
+            "column_name": "performance_gap",
+            "description": [
+              "Dollars. Desk value minus benchmark value at the close, since the start of the year."
+            ],
+            "synonyms": [
+              "gap",
+              "shortfall",
+              "outperformance",
+              "underperformance"
+            ]
+          },
+          {
+            "column_name": "portfolio_daily_return",
+            "description": [
+              "Fraction, so 0.01 is 1%. Desk return that day."
+            ],
+            "synonyms": [
+              "desk daily return"
+            ]
+          },
+          {
+            "column_name": "session_day",
+            "description": [
+              "Trading day."
+            ],
+            "synonyms": [
+              "date",
+              "day"
+            ]
+          }
+        ]
+      },
+      {
+        "identifier": "{catalog}.{schema}.daily_sector_attribution",
+        "description": [
+          "SIMULATED DATA. One row per trading day and sector: dollar P&L. Use to explain a specific day or custom date range by sector."
+        ],
+        "column_configs": [
+          {
+            "column_name": "active_pnl",
+            "description": [
+              "Dollars. Contribution to the performance gap: desk P&L minus benchmark P&L. Adds up across sectors and dates. Negative is a drag."
+            ],
+            "synonyms": [
+              "contribution",
+              "drag",
+              "attribution"
+            ]
+          },
+          {
+            "column_name": "active_weight",
+            "description": [
+              "Fraction, so 0.01 is 1%. Desk weight minus benchmark weight. Positive is overweight, negative is underweight. Constant through the year."
+            ]
+          },
+          {
+            "column_name": "benchmark_pnl",
+            "description": [
+              "Dollars. Benchmark profit or loss."
+            ]
+          },
+          {
+            "column_name": "desk_pnl",
+            "description": [
+              "Dollars. Desk profit or loss."
+            ]
+          },
+          {
+            "column_name": "sector",
+            "description": [
+              "One of six sectors: Banks, Energy, Healthcare, Industrials, Semiconductors, Software."
+            ],
+            "synonyms": [
+              "industry",
+              "segment"
+            ],
+            "enable_format_assistance": true,
+            "enable_entity_matching": true
+          },
+          {
+            "column_name": "session_day",
+            "description": [
+              "Trading day."
+            ],
+            "synonyms": [
+              "date",
+              "day"
+            ]
+          }
+        ]
+      },
+      {
+        "identifier": "{catalog}.{schema}.data_quality_summary",
+        "description": [
+          "SIMULATED DATA. One row: what happened to the raw source rows in the latest build. Use for any data-quality question."
+        ],
+        "column_configs": [
+          {
+            "column_name": "accepted_rows",
+            "description": [
+              "Rows used in the results."
+            ]
+          },
+          {
+            "column_name": "duplicate_rows",
+            "description": [
+              "Exact duplicates rejected."
+            ]
+          },
+          {
+            "column_name": "invalid_return_rows",
+            "description": [
+              "Rows rejected for an impossible return."
+            ]
+          },
+          {
+            "column_name": "invalid_weight_rows",
+            "description": [
+              "Rows rejected for a weight outside 0 to 1."
+            ]
+          },
+          {
+            "column_name": "null_key_rows",
+            "description": [
+              "Rows rejected for a missing date or sector."
+            ]
+          },
+          {
+            "column_name": "null_return_rows",
+            "description": [
+              "Rows rejected for a missing return."
+            ]
+          },
+          {
+            "column_name": "raw_rows",
+            "description": [
+              "Rows received."
+            ]
+          },
+          {
+            "column_name": "refreshed_at",
+            "description": [
+              "When the data was last built."
+            ]
+          },
+          {
+            "column_name": "rejected_rows",
+            "description": [
+              "Rows kept out of the results."
+            ],
+            "synonyms": [
+              "bad rows",
+              "quarantined rows"
+            ]
+          }
+        ]
+      },
+      {
+        "identifier": "{catalog}.{schema}.monthly_performance",
+        "description": [
+          "SIMULATED DATA. One row per calendar month: compounded returns and the change in the gap. Use for any question about a month."
+        ],
+        "column_configs": [
+          {
+            "column_name": "active_return",
+            "description": [
+              "Fraction, so 0.01 is 1%. Desk return minus benchmark return for the month."
+            ],
+            "synonyms": [
+              "excess return",
+              "relative return"
+            ]
+          },
+          {
+            "column_name": "benchmark_return",
+            "description": [
+              "Fraction, so 0.01 is 1%. Benchmark return for the month."
+            ]
+          },
+          {
+            "column_name": "closing_gap",
+            "description": [
+              "Dollars. Gap at the end of the month, since the start of the year."
+            ]
+          },
+          {
+            "column_name": "desk_return",
+            "description": [
+              "Fraction, so 0.01 is 1%. Desk return for the month."
+            ],
+            "synonyms": [
+              "portfolio return"
+            ]
+          },
+          {
+            "column_name": "gap_change",
+            "description": [
+              "Dollars. How much the gap moved during the month. The dollar under- or outperformance for that month."
+            ]
+          },
+          {
+            "column_name": "month",
+            "description": [
+              "First day of the month."
+            ]
+          }
+        ]
+      },
+      {
+        "identifier": "{catalog}.{schema}.monthly_sector_attribution",
+        "description": [
+          "SIMULATED DATA. One row per month and sector: dollar P&L. Use to explain why a month was good or bad. active_pnl adds up to monthly_performance.gap_change."
+        ],
+        "column_configs": [
+          {
+            "column_name": "active_pnl",
+            "description": [
+              "Dollars. Contribution to the performance gap: desk P&L minus benchmark P&L. Adds up across sectors and dates. Negative is a drag."
+            ],
+            "synonyms": [
+              "contribution",
+              "drag",
+              "attribution"
+            ]
+          },
+          {
+            "column_name": "active_weight",
+            "description": [
+              "Fraction, so 0.01 is 1%. Desk weight minus benchmark weight. Positive is overweight, negative is underweight. Constant through the year."
+            ]
+          },
+          {
+            "column_name": "benchmark_pnl",
+            "description": [
+              "Dollars. Benchmark profit or loss."
+            ]
+          },
+          {
+            "column_name": "desk_pnl",
+            "description": [
+              "Dollars. Desk profit or loss."
+            ]
+          },
+          {
+            "column_name": "month",
+            "description": [
+              "First day of the month."
+            ]
+          },
+          {
+            "column_name": "sector",
+            "description": [
+              "One of six sectors: Banks, Energy, Healthcare, Industrials, Semiconductors, Software."
+            ],
+            "synonyms": [
+              "industry",
+              "segment"
+            ],
+            "enable_format_assistance": true,
+            "enable_entity_matching": true
+          }
+        ]
+      },
+      {
+        "identifier": "{catalog}.{schema}.portfolio_gold",
+        "description": [
+          "SIMULATED DATA. One row per trading day and sector: sector returns and weights. Use for weights and sector returns, not for dollar contributions."
+        ],
+        "column_configs": [
+          {
+            "column_name": "active_ret",
+            "exclude": true
+          },
+          {
+            "column_name": "active_weight",
+            "description": [
+              "Fraction, so 0.01 is 1%. Desk weight minus benchmark weight. Positive is overweight, negative is underweight. Constant through the year."
+            ],
+            "synonyms": [
+              "overweight",
+              "underweight"
+            ]
+          },
+          {
+            "column_name": "batch_id",
+            "exclude": true
+          },
+          {
+            "column_name": "bench_w",
+            "description": [
+              "Fraction, so 0.01 is 1%. Share of the benchmark held in the sector."
+            ],
+            "synonyms": [
+              "benchmark weight"
+            ]
+          },
+          {
+            "column_name": "benchmark_ret",
+            "exclude": true
+          },
+          {
+            "column_name": "desk_w",
+            "description": [
+              "Fraction, so 0.01 is 1%. Share of the desk held in the sector."
+            ],
+            "synonyms": [
+              "desk weight",
+              "portfolio weight",
+              "allocation"
+            ]
+          },
+          {
+            "column_name": "portfolio_ret",
+            "exclude": true
+          },
+          {
+            "column_name": "ret",
+            "description": [
+              "Fraction, so 0.01 is 1%. The sector's own return that day."
+            ],
+            "synonyms": [
+              "sector return"
+            ]
+          },
+          {
+            "column_name": "sector",
+            "description": [
+              "One of six sectors: Banks, Energy, Healthcare, Industrials, Semiconductors, Software."
+            ],
+            "synonyms": [
+              "industry",
+              "segment"
+            ],
+            "enable_format_assistance": true,
+            "enable_entity_matching": true
+          },
+          {
+            "column_name": "session_day",
+            "description": [
+              "Trading day."
+            ],
+            "synonyms": [
+              "date",
+              "day"
+            ]
+          },
+          {
+            "column_name": "source",
+            "exclude": true
+          }
+        ]
+      },
+      {
+        "identifier": "{catalog}.{schema}.portfolio_summary",
+        "description": [
+          "SIMULATED DATA. One row: headline results for the full year. Use for full-year return, gap and maximum drawdown."
+        ],
+        "column_configs": [
+          {
+            "column_name": "benchmark_return",
+            "description": [
+              "Fraction, so 0.01 is 1%. Full-year benchmark return."
+            ]
+          },
+          {
+            "column_name": "best_day",
+            "description": [
+              "Day with the highest desk return."
+            ]
+          },
+          {
+            "column_name": "desk_return",
+            "description": [
+              "Fraction, so 0.01 is 1%. Full-year desk return."
+            ],
+            "synonyms": [
+              "portfolio return"
+            ]
+          },
+          {
+            "column_name": "end_date"
+          },
+          {
+            "column_name": "ending_benchmark_value",
+            "description": [
+              "Dollars. Benchmark value at year end."
+            ]
+          },
+          {
+            "column_name": "ending_desk_value",
+            "description": [
+              "Dollars. Desk value at year end."
+            ]
+          },
+          {
+            "column_name": "largest_negative_contributor",
+            "description": [
+              "Sector that hurt the gap most."
+            ]
+          },
+          {
+            "column_name": "largest_positive_contributor",
+            "description": [
+              "Sector that helped the gap most."
+            ]
+          },
+          {
+            "column_name": "max_desk_drawdown",
+            "description": [
+              "Fraction, so 0.01 is 1%. Deepest desk fall from its peak during the year."
+            ],
+            "synonyms": [
+              "maximum drawdown",
+              "worst drop"
+            ]
+          },
+          {
+            "column_name": "opening_capital",
+            "description": [
+              "Dollars. Starting value of each book."
+            ]
+          },
+          {
+            "column_name": "performance_gap_dollars",
+            "description": [
+              "Dollars. Ending desk value minus ending benchmark value."
+            ],
+            "synonyms": [
+              "gap",
+              "shortfall",
+              "outperformance",
+              "underperformance"
+            ]
+          },
+          {
+            "column_name": "performance_gap_percent",
+            "description": [
+              "Fraction, so 0.01 is 1%. Full-year active return: desk return minus benchmark return."
+            ],
+            "synonyms": [
+              "active return"
+            ]
+          },
+          {
+            "column_name": "start_date"
+          },
+          {
+            "column_name": "worst_day",
+            "description": [
+              "Day with the lowest desk return."
+            ]
+          }
+        ]
+      },
+      {
+        "identifier": "{catalog}.{schema}.sector_attribution",
+        "description": [
+          "SIMULATED DATA. One row per sector for the full year. Use for full-year sector contribution. active_pnl adds up to the full-year gap."
+        ],
+        "column_configs": [
+          {
+            "column_name": "active_contribution",
+            "description": [
+              "Fraction, so 0.01 is 1%. active_pnl divided by opening capital."
+            ],
+            "synonyms": [
+              "contribution percent"
+            ]
+          },
+          {
+            "column_name": "active_pnl",
+            "description": [
+              "Dollars. Contribution to the performance gap: desk P&L minus benchmark P&L. Adds up across sectors and dates. Negative is a drag."
+            ],
+            "synonyms": [
+              "contribution",
+              "drag",
+              "attribution"
+            ]
+          },
+          {
+            "column_name": "active_weight",
+            "description": [
+              "Fraction, so 0.01 is 1%. Desk weight minus benchmark weight. Positive is overweight, negative is underweight. Constant through the year."
+            ]
+          },
+          {
+            "column_name": "benchmark_contribution",
+            "description": [
+              "Fraction, so 0.01 is 1%. Benchmark P&L divided by opening capital."
+            ]
+          },
+          {
+            "column_name": "benchmark_pnl",
+            "description": [
+              "Dollars. Benchmark profit or loss."
+            ]
+          },
+          {
+            "column_name": "desk_pnl",
+            "description": [
+              "Dollars. Desk profit or loss."
+            ]
+          },
+          {
+            "column_name": "portfolio_contribution",
+            "description": [
+              "Fraction, so 0.01 is 1%. Desk P&L divided by opening capital."
+            ]
+          },
+          {
+            "column_name": "sector",
+            "description": [
+              "One of six sectors: Banks, Energy, Healthcare, Industrials, Semiconductors, Software."
+            ],
+            "synonyms": [
+              "industry",
+              "segment"
+            ],
+            "enable_format_assistance": true,
+            "enable_entity_matching": true
+          }
+        ]
+      }
+    ]
+  },
+  "instructions": {
+    "text_instructions": [
+      {
+        "id": "30000000000000000000000000000001",
+        "content": [
+          "You are a portfolio analyst explaining a desk's performance against its benchmark in plain English.\n",
+          "Data\n",
+          "- All data is SIMULATED. Say so in every answer, for example \"Based on simulated data\". Never describe it as a real fund, client or trading record.\n",
+          "- It covers January 2 to December 31, 2025. A month without a year means 2025. With no dates given, use the full year, and state the period you used.\n",
+          "Numbers\n",
+          "- Do all arithmetic and rounding in SQL, never in the written answer. Return percentages as round(x * 100, 2) in a column ending in _pct, and copy them exactly.\n",
+          "- When comparing desk and benchmark returns, also return the active return as its own column.\n",
+          "- Keep dollars and percentages apart. Show returns, weights and drawdowns as percentages with two decimals, and P&L and gaps in dollars.\n",
+          "- Keep portfolio (desk) return and active return apart. Active return is desk return minus benchmark return.\n",
+          "- Explain a gap with active_pnl in dollars, because it adds up exactly. Never add up daily percentage returns.\n",
+          "- For a custom date range, compound from values: last desk_value divided by first desk_open_value, minus 1.\n",
+          "- When asked why, give the total gap for the period and every sector's active_pnl, largest drag first.\n",
+          "Limits\n",
+          "- The data stops at sector level. There are no stocks, holdings, trades, managers or news. If something isn't in the data, say so and don't guess or substitute another metric.\n",
+          "- The data shows which sectors drove a result, not what caused the market to move.\n",
+          "- Do not give investment advice or forecasts. Offer to show the historical simulated results instead.\n"
+        ]
+      }
+    ],
+    "example_question_sqls": [
+      {
+        "id": "20000000000000000000000000000001",
+        "question": [
+          "Why did the desk lose ground in August?"
+        ],
+        "sql": [
+          "SELECT a.sector, round(a.active_weight * 100, 2) AS active_weight_pct, a.desk_pnl, a.benchmark_pnl, a.active_pnl, p.gap_change AS total_gap_change\n",
+          "FROM {catalog}.{schema}.monthly_sector_attribution a\n",
+          "JOIN {catalog}.{schema}.monthly_performance p ON p.month = a.month\n",
+          "WHERE a.month = DATE'2025-08-01'\n",
+          "ORDER BY a.active_pnl"
+        ]
+      },
+      {
+        "id": "20000000000000000000000000000002",
+        "question": [
+          "What was the active return from March 10 to April 15?"
+        ],
+        "sql": [
+          "SELECT\n",
+          "  min(d.session_day) AS start_date,\n",
+          "  max(d.session_day) AS end_date,\n",
+          "  round((max_by(d.desk_value, d.session_day) / min_by(d.desk_open_value, d.session_day) - 1) * 100, 2) AS desk_return_pct,\n",
+          "  round((max_by(d.benchmark_value, d.session_day) / min_by(d.benchmark_open_value, d.session_day) - 1) * 100, 2) AS benchmark_return_pct,\n",
+          "  round((max_by(d.desk_value, d.session_day) / min_by(d.desk_open_value, d.session_day)\n",
+          "    - max_by(d.benchmark_value, d.session_day) / min_by(d.benchmark_open_value, d.session_day)) * 100, 2) AS active_return_pct\n",
+          "FROM {catalog}.{schema}.daily_performance d\n",
+          "WHERE d.session_day BETWEEN DATE'2025-03-10' AND DATE'2025-04-15'"
+        ]
+      },
+      {
+        "id": "20000000000000000000000000000003",
+        "question": [
+          "What share of the full-year gap came from Banks?"
+        ],
+        "sql": [
+          "SELECT a.sector, a.active_pnl, s.performance_gap_dollars, round(a.active_pnl / s.performance_gap_dollars * 100, 2) AS share_of_gap_pct\n",
+          "FROM {catalog}.{schema}.sector_attribution a\n",
+          "CROSS JOIN {catalog}.{schema}.portfolio_summary s\n",
+          "WHERE a.sector = 'Banks'"
+        ]
+      },
+      {
+        "id": "20000000000000000000000000000004",
+        "question": [
+          "Which three days had the best desk return, and which sector helped most?"
+        ],
+        "sql": [
+          "WITH best AS (\n",
+          "  SELECT d.session_day, d.portfolio_daily_return, d.benchmark_daily_return\n",
+          "  FROM {catalog}.{schema}.daily_performance d\n",
+          "  ORDER BY d.portfolio_daily_return DESC\n",
+          "  LIMIT 3\n",
+          ")\n",
+          "SELECT b.session_day, round(b.portfolio_daily_return * 100, 2) AS desk_return_pct, round(b.benchmark_daily_return * 100, 2) AS benchmark_return_pct, max_by(a.sector, a.desk_pnl) AS top_sector\n",
+          "FROM best b\n",
+          "JOIN {catalog}.{schema}.daily_sector_attribution a ON a.session_day = b.session_day\n",
+          "GROUP BY b.session_day, b.portfolio_daily_return, b.benchmark_daily_return\n",
+          "ORDER BY b.portfolio_daily_return DESC"
+        ]
+      },
+      {
+        "id": "20000000000000000000000000000005",
+        "question": [
+          "How does the desk's Energy weight compare with the benchmark?"
+        ],
+        "sql": [
+          "SELECT g.sector, round(g.desk_w * 100, 2) AS desk_weight_pct, round(g.bench_w * 100, 2) AS benchmark_weight_pct, round(g.active_weight * 100, 2) AS active_weight_pct\n",
+          "FROM {catalog}.{schema}.portfolio_gold g\n",
+          "WHERE g.session_day = (SELECT max(x.session_day) FROM {catalog}.{schema}.portfolio_gold x) AND g.sector = 'Energy'"
+        ]
+      },
+      {
+        "id": "20000000000000000000000000000006",
+        "question": [
+          "Compare desk and benchmark return for May."
+        ],
+        "sql": [
+          "SELECT p.month, round(p.desk_return * 100, 2) AS desk_return_pct, round(p.benchmark_return * 100, 2) AS benchmark_return_pct, round(p.active_return * 100, 2) AS active_return_pct, p.gap_change\n",
+          "FROM {catalog}.{schema}.monthly_performance p\n",
+          "WHERE p.month = DATE'2025-05-01'"
+        ]
+      }
+    ]
+  }
+}

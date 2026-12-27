@@ -1,0 +1,7 @@
+# Local development only. Databricks supplies Spark and Delta itself.
+delta-spark==4.5.0
+matplotlib>=3.9
+pandas>=2.2,<3  # PySpark 4.3 does not fully support pandas 3
+pyarrow>=18
+pytest>=8
+pyyaml>=6

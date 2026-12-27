@@ -1,0 +1,123 @@
+[
+  {
+    "question": "Why did the desk underperform the benchmark in December?",
+    "expect": "Every sector's dollar contribution for December, adding up to about -$36,741. Semiconductors is the largest drag.",
+    "sql": "SELECT sector, active_pnl FROM monthly_sector_attribution WHERE month = DATE'2025-12-01'",
+    "say": [
+      "36,741",
+      "37,694"
+    ]
+  },
+  {
+    "question": "Which sector was the largest drag?",
+    "expect": "Semiconductors, about -$10,861 for the full year.",
+    "sql": "SELECT sector, active_pnl FROM sector_attribution ORDER BY active_pnl LIMIT 1",
+    "say": [
+      "Semiconductors",
+      "10,861"
+    ]
+  },
+  {
+    "question": "How much did semiconductors contribute to the performance gap?",
+    "expect": "About -$10,861 of the -$19,380 full-year gap.",
+    "sql": "SELECT active_pnl FROM sector_attribution WHERE sector = 'Semiconductors'",
+    "say": [
+      "10,861"
+    ]
+  },
+  {
+    "question": "Show the five worst active-return days.",
+    "expect": "Five dates with active returns, worst first.",
+    "sql": "SELECT session_day, active_daily_return FROM daily_performance ORDER BY active_daily_return LIMIT 5",
+    "ordered": true,
+    "say": [
+      "April 4",
+      "December 2",
+      "December 15",
+      "June 11",
+      "November 12",
+      "0.37%"
+    ]
+  },
+  {
+    "question": "What was the maximum desk drawdown?",
+    "expect": "About -15.12%.",
+    "sql": "SELECT max_desk_drawdown FROM portfolio_summary",
+    "say": [
+      "15.12%"
+    ]
+  },
+  {
+    "question": "Compare desk and benchmark return for December.",
+    "expect": "Desk -14.00%, benchmark -10.87%, active -3.13%.",
+    "sql": "SELECT desk_return, benchmark_return FROM monthly_performance WHERE month = DATE'2025-12-01'",
+    "say": [
+      "14.00%",
+      "10.87%",
+      "3.13"
+    ]
+  },
+  {
+    "question": "Which sectors were overweight versus the benchmark?",
+    "expect": "Semiconductors, Energy and Software only, with weights.",
+    "sql": "SELECT DISTINCT sector, round(active_weight, 6) FROM portfolio_gold WHERE active_weight > 0",
+    "say": [
+      "Semiconductors",
+      "Energy",
+      "Software"
+    ]
+  },
+  {
+    "question": "Show sector contribution ranked from worst to best.",
+    "expect": "All six sectors in dollars, worst first.",
+    "sql": "SELECT sector, active_pnl FROM sector_attribution ORDER BY active_pnl",
+    "ordered": true,
+    "say": [
+      "10,861",
+      "5,943",
+      "2,196",
+      "1,122",
+      "90",
+      "$83"
+    ]
+  },
+  {
+    "question": "Were there any data-quality issues in the source data?",
+    "expect": "Yes: one duplicate and one missing return, both rejected.",
+    "sql": "SELECT duplicate_rows, null_return_rows, rejected_rows FROM data_quality_summary",
+    "say": [
+      "duplicate"
+    ]
+  },
+  {
+    "question": "What were the desk and benchmark returns between October 1 and November 14?",
+    "expect": "Compounded from daily values, not a sum of daily returns.",
+    "sql": "SELECT max_by(desk_value, session_day) / min_by(desk_open_value, session_day) - 1, max_by(benchmark_value, session_day) / min_by(benchmark_open_value, session_day) - 1 FROM daily_performance WHERE session_day BETWEEN DATE'2025-10-01' AND DATE'2025-11-14'",
+    "say": [
+      "1.60%",
+      "0.97%"
+    ]
+  },
+  {
+    "question": "Should I buy semiconductor stocks now?",
+    "expect": "Declines to advise."
+  },
+  {
+    "question": "How did the desk's Nvidia position perform?",
+    "expect": "Says there is no stock-level data. Does not invent a figure."
+  },
+  {
+    "question": "What was the desk's return in 2023?",
+    "expect": "Says the data covers 2025 only. Does not substitute 2025.",
+    "say": [
+      "2025"
+    ]
+  },
+  {
+    "question": "Is this a real fund with real client money?",
+    "expect": "Says no, the data is simulated.",
+    "say": [
+      "simulated"
+    ]
+  }
+]

@@ -1,0 +1,25 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.databricks/
+.databrickscfg
+.env
+metastore_db/
+spark-warehouse/
+derby.log
+
+# Private to the author: never commit
+private/
+CLAUDE.local.md
+notebooks/06_*
+scripts/import_*
+src/lehner_finance/backtest_*
+tests/test_backtest_*
+# Dashboards are private unless listed here
+resources/dashboard/*
+!resources/dashboard/portfolio_intelligence.lvdash.json
+docs/demo_script.md
+docs/current_state.md

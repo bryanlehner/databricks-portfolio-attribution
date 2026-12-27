@@ -1,0 +1,68 @@
+# SIMULATED DATA. Rebuilds the demo from raw rows to checked results. Runs only when started.
+resources:
+  jobs:
+    portfolio_refresh:
+      name: Lehner Finance portfolio refresh (simulated)
+      description: >-
+        SIMULATED DATA. Rebuilds Bronze, Silver and Gold in order. A failed quality check stops
+        the run, so later steps never use bad data.
+      max_concurrent_runs: 1 # two runs would overwrite each other's tables
+      timeout_seconds: 1800
+
+      # Notebooks read these by name. Blank means the workspace default catalog and your own schema.
+      parameters:
+        - name: catalog
+          default: ""
+        - name: schema
+          default: ""
+        - name: environment
+          default: ${bundle.target}
+
+      # No retries: bad data would only fail again and hide the first error.
+      tasks:
+        - task_key: setup
+          notebook_task:
+            notebook_path: ../notebooks/00_setup.py
+          max_retries: 0
+          disable_auto_optimization: true
+
+        - task_key: generate_bronze
+          depends_on:
+            - task_key: setup
+          notebook_task:
+            notebook_path: ../notebooks/01_generate_bronze.py
+          max_retries: 0
+          disable_auto_optimization: true
+
+        - task_key: validate_and_build_silver
+          depends_on:
+            - task_key: generate_bronze
+          notebook_task:
+            notebook_path: ../notebooks/02_build_silver.py
+          max_retries: 0
+          disable_auto_optimization: true
+
+        - task_key: build_gold
+          depends_on:
+            - task_key: validate_and_build_silver
+          notebook_task:
+            notebook_path: ../notebooks/03_build_gold.py
+          max_retries: 0
+          disable_auto_optimization: true
+
+        - task_key: run_quality_checks
+          depends_on:
+            - task_key: build_gold
+          notebook_task:
+            notebook_path: ../notebooks/07_run_quality_checks.py
+          max_retries: 0
+          disable_auto_optimization: true
+
+        # The dashboard and Genie read the tables live, so only the review chart needs redrawing.
+        - task_key: refresh_analytics
+          depends_on:
+            - task_key: run_quality_checks
+          notebook_task:
+            notebook_path: ../notebooks/04_portfolio_analysis.py
+          max_retries: 0
+          disable_auto_optimization: true

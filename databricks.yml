@@ -1,0 +1,28 @@
+# Declarative Automation Bundle: the job and the files it needs, deployed as code.
+# Uses your Databricks CLI login. Set DATABRICKS_CONFIG_PROFILE to choose a workspace.
+bundle:
+  name: lehner_finance
+
+include:
+  - resources/jobs.yml
+  - resources/incremental.yml
+  - resources/scale_test.yml
+
+variables:
+  catalog:
+    description: Unity Catalog catalog for the incremental demo and scale test. No default, so set it yourself.
+
+# Upload only these folders. private/ and any private notebook (06) must never be uploaded.
+sync:
+  paths:
+    - notebooks
+    - sql
+    - src
+  exclude:
+    - notebooks/06_*
+    - "**/__pycache__/**"
+
+targets:
+  dev:
+    default: true
+    mode: development # names the job "[dev <you>]" and pauses any schedule

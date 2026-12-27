@@ -1,0 +1,2962 @@
+{
+  "datasets": [
+    {
+      "name": "kpis",
+      "displayName": "Headline figures",
+      "queryLines": [
+        "WITH days AS (\n",
+        "  SELECT * FROM daily_performance WHERE session_day BETWEEN CAST(:date_range.min AS DATE) AND CAST(:date_range.max AS DATE)\n",
+        "),\n",
+        "sectors AS (\n",
+        "  SELECT sector, sum(active_pnl) AS active_pnl\n",
+        "  FROM daily_sector_attribution WHERE session_day BETWEEN CAST(:date_range.min AS DATE) AND CAST(:date_range.max AS DATE)\n",
+        "  GROUP BY sector\n",
+        "),\n",
+        "totals AS (\n",
+        "  SELECT\n",
+        "    max_by(desk_value, session_day) / min_by(desk_open_value, session_day) - 1 AS desk_return,\n",
+        "    max_by(benchmark_value, session_day) / min_by(benchmark_open_value, session_day) - 1 AS benchmark_return,\n",
+        "    max_by(performance_gap, session_day)\n",
+        "      - min_by(desk_open_value - benchmark_open_value, session_day) AS dollar_gap,\n",
+        "    min(desk_drawdown) AS max_drawdown,\n",
+        "    stddev_samp(portfolio_daily_return) * sqrt(252) AS desk_volatility,\n",
+        "    stddev_samp(benchmark_daily_return) * sqrt(252) AS benchmark_volatility\n",
+        "  FROM days\n",
+        ")\n",
+        "SELECT\n",
+        "  *,\n",
+        "  desk_return - benchmark_return AS active_return,\n",
+        "  (SELECT CASE WHEN min(active_pnl) < 0 THEN min_by(sector, active_pnl) ELSE 'None' END FROM sectors)\n",
+        "    AS largest_drag\n",
+        "FROM totals\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "date_range",
+          "keyword": "date_range",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "2025-01-01"
+              },
+              "max": {
+                "value": "2025-12-31"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "books",
+      "displayName": "Desk and benchmark by day",
+      "queryLines": [
+        "WITH history AS (\n",
+        "  SELECT session_day, stack(2,\n",
+        "    'Desk', desk_value, desk_drawdown, portfolio_daily_return,\n",
+        "    'Benchmark', benchmark_value, benchmark_drawdown, benchmark_daily_return\n",
+        "  ) AS (book, account_value, drawdown, daily_return)\n",
+        "  FROM daily_performance\n",
+        "),\n",
+        "rolling AS (\n",
+        "  SELECT *,\n",
+        "    CASE WHEN count(*) OVER w = 20 THEN stddev_samp(daily_return) OVER w * sqrt(252) END AS volatility_20d\n",
+        "  FROM history\n",
+        "  WINDOW w AS (PARTITION BY book ORDER BY session_day ROWS BETWEEN 19 PRECEDING AND CURRENT ROW)\n",
+        ")\n",
+        "SELECT session_day, book, account_value, drawdown, volatility_20d\n",
+        "FROM rolling WHERE session_day BETWEEN CAST(:date_range.min AS DATE) AND CAST(:date_range.max AS DATE)\n",
+        "ORDER BY session_day, book\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "date_range",
+          "keyword": "date_range",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "2025-01-01"
+              },
+              "max": {
+                "value": "2025-12-31"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "gap",
+      "displayName": "Performance gap by day",
+      "queryLines": [
+        "SELECT session_day, performance_gap\n",
+        "FROM daily_performance WHERE session_day BETWEEN CAST(:date_range.min AS DATE) AND CAST(:date_range.max AS DATE)\n",
+        "ORDER BY session_day\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "date_range",
+          "keyword": "date_range",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "2025-01-01"
+              },
+              "max": {
+                "value": "2025-12-31"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "cumulative_active",
+      "displayName": "Cumulative active P&L",
+      "queryLines": [
+        "WITH days AS (\n",
+        "  SELECT session_day, sector, active_pnl\n",
+        "  FROM daily_sector_attribution WHERE session_day BETWEEN CAST(:date_range.min AS DATE) AND CAST(:date_range.max AS DATE) AND (size(:sectors) = 0 OR array_contains(:sectors, sector))\n",
+        "),\n",
+        "drag AS (\n",
+        "  SELECT min_by(sector, active_pnl) AS sector\n",
+        "  FROM (SELECT sector, sum(active_pnl) AS active_pnl FROM days GROUP BY sector)\n",
+        "),\n",
+        "grouped AS (\n",
+        "  SELECT session_day,\n",
+        "    CASE WHEN days.sector = drag.sector THEN 'Weakest sector' ELSE 'All other sectors' END AS sector_group,\n",
+        "    sum(active_pnl) AS active_pnl\n",
+        "  FROM days CROSS JOIN drag\n",
+        "  GROUP BY 1, 2\n",
+        ")\n",
+        "SELECT session_day, sector_group,\n",
+        "  sum(active_pnl) OVER (PARTITION BY sector_group ORDER BY session_day) AS cumulative_active_pnl\n",
+        "FROM grouped\n",
+        "ORDER BY session_day, sector_group\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "date_range",
+          "keyword": "date_range",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "2025-01-01"
+              },
+              "max": {
+                "value": "2025-12-31"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "sectors",
+          "keyword": "sectors",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "sector_totals",
+      "displayName": "Attribution by sector",
+      "queryLines": [
+        "WITH totals AS (\n",
+        "  SELECT sector, avg(active_weight) AS active_weight, sum(desk_pnl) AS desk_pnl,\n",
+        "    sum(benchmark_pnl) AS benchmark_pnl, sum(active_pnl) AS active_pnl\n",
+        "  FROM daily_sector_attribution WHERE session_day BETWEEN CAST(:date_range.min AS DATE) AND CAST(:date_range.max AS DATE) AND (size(:sectors) = 0 OR array_contains(:sectors, sector))\n",
+        "  GROUP BY sector\n",
+        ")\n",
+        "SELECT *,\n",
+        "  CASE WHEN active_pnl >= 0 THEN 'Helped'\n",
+        "       WHEN active_pnl = min(active_pnl) OVER () THEN 'Largest drag'\n",
+        "       ELSE 'Hurt' END AS effect,\n",
+        "  CASE WHEN active_weight > 0 THEN 'Overweight' ELSE 'Underweight' END AS position\n",
+        "FROM totals\n",
+        "ORDER BY active_pnl\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "date_range",
+          "keyword": "date_range",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "2025-01-01"
+              },
+              "max": {
+                "value": "2025-12-31"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "sectors",
+          "keyword": "sectors",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "sector_books",
+      "displayName": "P&L by sector and book",
+      "queryLines": [
+        "SELECT sector, stack(2, 'Desk', sum(desk_pnl), 'Benchmark', sum(benchmark_pnl)) AS (book, pnl)\n",
+        "FROM daily_sector_attribution WHERE session_day BETWEEN CAST(:date_range.min AS DATE) AND CAST(:date_range.max AS DATE) AND (size(:sectors) = 0 OR array_contains(:sectors, sector))\n",
+        "GROUP BY sector\n",
+        "ORDER BY sector, book\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "date_range",
+          "keyword": "date_range",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "2025-01-01"
+              },
+              "max": {
+                "value": "2025-12-31"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "sectors",
+          "keyword": "sectors",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "daily_active",
+      "displayName": "Active P&L by day",
+      "queryLines": [
+        "SELECT session_day, sum(active_pnl) AS active_pnl,\n",
+        "  CASE WHEN sum(active_pnl) < 0 THEN 'Loss' ELSE 'Gain' END AS direction\n",
+        "FROM daily_sector_attribution WHERE session_day BETWEEN CAST(:date_range.min AS DATE) AND CAST(:date_range.max AS DATE) AND (size(:sectors) = 0 OR array_contains(:sectors, sector))\n",
+        "GROUP BY session_day\n",
+        "ORDER BY session_day\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "date_range",
+          "keyword": "date_range",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "2025-01-01"
+              },
+              "max": {
+                "value": "2025-12-31"
+              }
+            }
+          }
+        },
+        {
+          "displayName": "sectors",
+          "keyword": "sectors",
+          "dataType": "STRING",
+          "complexType": "MULTI",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "worst_days",
+      "displayName": "Worst five days",
+      "queryLines": [
+        "WITH movers AS (\n",
+        "  SELECT session_day, min_by(sector, desk_pnl) AS main_sector\n",
+        "  FROM daily_sector_attribution WHERE session_day BETWEEN CAST(:date_range.min AS DATE) AND CAST(:date_range.max AS DATE)\n",
+        "  GROUP BY session_day\n",
+        ")\n",
+        "SELECT session_day, portfolio_daily_return, benchmark_daily_return, active_daily_return, main_sector\n",
+        "FROM daily_performance JOIN movers USING (session_day)\n",
+        "ORDER BY portfolio_daily_return ASC, session_day\n",
+        "LIMIT 5\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "date_range",
+          "keyword": "date_range",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "2025-01-01"
+              },
+              "max": {
+                "value": "2025-12-31"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "best_days",
+      "displayName": "Best five days",
+      "queryLines": [
+        "WITH movers AS (\n",
+        "  SELECT session_day, max_by(sector, desk_pnl) AS main_sector\n",
+        "  FROM daily_sector_attribution WHERE session_day BETWEEN CAST(:date_range.min AS DATE) AND CAST(:date_range.max AS DATE)\n",
+        "  GROUP BY session_day\n",
+        ")\n",
+        "SELECT session_day, portfolio_daily_return, benchmark_daily_return, active_daily_return, main_sector\n",
+        "FROM daily_performance JOIN movers USING (session_day)\n",
+        "ORDER BY portfolio_daily_return DESC, session_day\n",
+        "LIMIT 5\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "date_range",
+          "keyword": "date_range",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "2025-01-01"
+              },
+              "max": {
+                "value": "2025-12-31"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "weights",
+      "displayName": "Latest sector weights",
+      "queryLines": [
+        "SELECT sector, stack(2, 'Desk', desk_w, 'Benchmark', bench_w) AS (book, weight)\n",
+        "FROM portfolio_gold\n",
+        "WHERE session_day = (SELECT max(session_day) FROM portfolio_gold)\n",
+        "ORDER BY sector, book\n"
+      ]
+    },
+    {
+      "name": "exposure",
+      "displayName": "Latest active exposure",
+      "queryLines": [
+        "SELECT sum(abs(active_weight)) / 2 AS active_exposure\n",
+        "FROM portfolio_gold\n",
+        "WHERE session_day = (SELECT max(session_day) FROM portfolio_gold)\n"
+      ]
+    },
+    {
+      "name": "quality",
+      "displayName": "Data quality totals",
+      "queryLines": [
+        "SELECT q.raw_rows, q.accepted_rows, q.duplicate_rows, q.null_key_rows + q.null_return_rows AS null_rows,\n",
+        "  c.failures,\n",
+        "  CASE WHEN c.all_passed\n",
+        "    THEN date_format(to_utc_timestamp(c.checked_at, current_timezone()), 'd MMM yyyy HH:mm') || ' UTC'\n",
+        "    ELSE 'Latest run failed' END AS last_refresh\n",
+        "FROM data_quality_summary q\n",
+        "CROSS JOIN (\n",
+        "  SELECT count_if(NOT passed) AS failures, coalesce(bool_and(passed), false) AS all_passed,\n",
+        "    max(checked_at) AS checked_at\n",
+        "  FROM data_quality_checks\n",
+        ") c\n"
+      ]
+    },
+    {
+      "name": "checks",
+      "displayName": "Quality checks",
+      "queryLines": [
+        "SELECT initcap(layer) AS layer, replace(check_name, '_', ' ') AS check_name,\n",
+        "  CASE WHEN passed THEN 'Passed' ELSE 'Failed' END AS result, failures, detail\n",
+        "FROM data_quality_checks\n",
+        "ORDER BY passed, layer DESC, check_name\n"
+      ]
+    },
+    {
+      "name": "quarantine",
+      "displayName": "Quarantined rows",
+      "queryLines": [
+        "SELECT replace(reject_reason, '_', ' ') AS reject_reason, session_day, sector, ret\n",
+        "FROM portfolio_quarantine\n",
+        "ORDER BY session_day, sector\n"
+      ]
+    },
+    {
+      "name": "sector_list",
+      "displayName": "Sectors",
+      "queryLines": [
+        "SELECT DISTINCT sector FROM portfolio_gold ORDER BY sector\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "overview",
+      "displayName": "Executive Overview",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "overview-title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# LEHNER FINANCE | Executive Overview\n",
+                "\n",
+                "**SIMULATED DATA.** A fictional desk and benchmark, each opening 2025 with $1,000,000. Not a real fund or client."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-desk-return",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpis",
+                  "fields": [
+                    {
+                      "name": "desk_return",
+                      "expression": "`desk_return`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "desk_return",
+                  "displayName": "Desk return",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  },
+                  "style": {
+                    "rules": [
+                      {
+                        "condition": {
+                          "operand": {
+                            "type": "data-value",
+                            "value": "0"
+                          },
+                          "operator": "<"
+                        },
+                        "color": {
+                          "themeColorType": "visualizationColors",
+                          "position": 2
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Desk return"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-benchmark-return",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpis",
+                  "fields": [
+                    {
+                      "name": "benchmark_return",
+                      "expression": "`benchmark_return`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "benchmark_return",
+                  "displayName": "Benchmark return",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  },
+                  "style": {
+                    "rules": [
+                      {
+                        "condition": {
+                          "operand": {
+                            "type": "data-value",
+                            "value": "0"
+                          },
+                          "operator": "<"
+                        },
+                        "color": {
+                          "themeColorType": "visualizationColors",
+                          "position": 2
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Benchmark return"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-active-return",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpis",
+                  "fields": [
+                    {
+                      "name": "active_return",
+                      "expression": "`active_return`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "active_return",
+                  "displayName": "Active return",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  },
+                  "style": {
+                    "rules": [
+                      {
+                        "condition": {
+                          "operand": {
+                            "type": "data-value",
+                            "value": "0"
+                          },
+                          "operator": "<"
+                        },
+                        "color": {
+                          "themeColorType": "visualizationColors",
+                          "position": 2
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Active return",
+                "showDescription": true,
+                "description": "Desk return minus benchmark return"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-dollar-gap",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpis",
+                  "fields": [
+                    {
+                      "name": "dollar_gap",
+                      "expression": "`dollar_gap`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "dollar_gap",
+                  "displayName": "Dollar gap",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  },
+                  "style": {
+                    "rules": [
+                      {
+                        "condition": {
+                          "operand": {
+                            "type": "data-value",
+                            "value": "0"
+                          },
+                          "operator": "<"
+                        },
+                        "color": {
+                          "themeColorType": "visualizationColors",
+                          "position": 2
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Dollar gap",
+                "showDescription": true,
+                "description": "Change in desk minus benchmark value over the selected dates"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-max-drawdown",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpis",
+                  "fields": [
+                    {
+                      "name": "max_drawdown",
+                      "expression": "`max_drawdown`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max_drawdown",
+                  "displayName": "Maximum drawdown",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  },
+                  "style": {
+                    "rules": [
+                      {
+                        "condition": {
+                          "operand": {
+                            "type": "data-value",
+                            "value": "0"
+                          },
+                          "operator": "<"
+                        },
+                        "color": {
+                          "themeColorType": "visualizationColors",
+                          "position": 2
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Maximum drawdown",
+                "showDescription": true,
+                "description": "Deepest fall from the desk's highest value so far in 2025"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 5,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-largest-drag",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpis",
+                  "fields": [
+                    {
+                      "name": "largest_drag",
+                      "expression": "`largest_drag`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "largest_drag",
+                  "displayName": "Largest drag"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Largest drag",
+                "showDescription": true,
+                "description": "Sector that cost the desk most against the benchmark"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 5,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "account-value",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "books",
+                  "fields": [
+                    {
+                      "name": "session_day",
+                      "expression": "`session_day`"
+                    },
+                    {
+                      "name": "account_value",
+                      "expression": "`account_value`"
+                    },
+                    {
+                      "name": "book",
+                      "expression": "`book`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "session_day",
+                  "displayName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "account_value",
+                  "displayName": "Account value",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  },
+                  "scale": {
+                    "type": "quantitative",
+                    "domain": {
+                      "min": 900000
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "book",
+                  "displayName": "Book",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Desk",
+                        "color": "#2A6FC4"
+                      },
+                      {
+                        "value": "Benchmark",
+                        "color": "#6B7785"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Desk vs benchmark account value",
+                "showDescription": true,
+                "description": "Axis starts at $900,000"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "performance-gap",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "gap",
+                  "fields": [
+                    {
+                      "name": "session_day",
+                      "expression": "`session_day`"
+                    },
+                    {
+                      "name": "performance_gap",
+                      "expression": "`performance_gap`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "session_day",
+                  "displayName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "performance_gap",
+                  "displayName": "Desk minus benchmark",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Performance gap over time",
+                "showDescription": true,
+                "description": "Above zero, the desk is ahead"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "cumulative-active",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cumulative_active",
+                  "fields": [
+                    {
+                      "name": "session_day",
+                      "expression": "`session_day`"
+                    },
+                    {
+                      "name": "cumulative_active_pnl",
+                      "expression": "`cumulative_active_pnl`"
+                    },
+                    {
+                      "name": "sector_group",
+                      "expression": "`sector_group`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "session_day",
+                  "displayName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "cumulative_active_pnl",
+                  "displayName": "Active P&L",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "sector_group",
+                  "displayName": "Sector group",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Weakest sector",
+                        "color": "#C0392B"
+                      },
+                      {
+                        "value": "All other sectors",
+                        "color": "#2A6FC4"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Cumulative active performance",
+                "showDescription": true,
+                "description": "Weakest sector over the selected dates against all the others"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 14,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "attribution",
+      "displayName": "Attribution",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "attribution-title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# LEHNER FINANCE | Attribution\n",
+                "\n",
+                "**SIMULATED DATA.** Active P&L is what each sector added to, or took from, the gap between desk and benchmark."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "sector-contribution",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "sector_totals",
+                  "fields": [
+                    {
+                      "name": "sector",
+                      "expression": "`sector`"
+                    },
+                    {
+                      "name": "active_pnl",
+                      "expression": "`active_pnl`"
+                    },
+                    {
+                      "name": "effect",
+                      "expression": "`effect`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sector",
+                  "displayName": "Sector",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "active_pnl",
+                  "displayName": "Active P&L",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "effect",
+                  "displayName": "Effect",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Largest drag",
+                        "color": "#C0392B"
+                      },
+                      {
+                        "value": "Hurt",
+                        "color": "#D98880"
+                      },
+                      {
+                        "value": "Helped",
+                        "color": "#2A6FC4"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Sector contribution to the performance gap",
+                "showDescription": true,
+                "description": "With every sector selected, the bars add up to the dollar gap"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "active-weights",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "sector_totals",
+                  "fields": [
+                    {
+                      "name": "sector",
+                      "expression": "`sector`"
+                    },
+                    {
+                      "name": "active_weight",
+                      "expression": "`active_weight`"
+                    },
+                    {
+                      "name": "position",
+                      "expression": "`position`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sector",
+                  "displayName": "Sector",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "active_weight",
+                  "displayName": "Desk weight minus benchmark weight",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "position",
+                  "displayName": "Position",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Overweight",
+                        "color": "#2A6FC4"
+                      },
+                      {
+                        "value": "Underweight",
+                        "color": "#6B7785"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Active weight by sector"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "book-contribution",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "sector_books",
+                  "fields": [
+                    {
+                      "name": "sector",
+                      "expression": "`sector`"
+                    },
+                    {
+                      "name": "pnl",
+                      "expression": "`pnl`"
+                    },
+                    {
+                      "name": "book",
+                      "expression": "`book`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sector",
+                  "displayName": "Sector",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "pnl",
+                  "displayName": "P&L",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "book",
+                  "displayName": "Book",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Desk",
+                        "color": "#2A6FC4"
+                      },
+                      {
+                        "value": "Benchmark",
+                        "color": "#6B7785"
+                      }
+                    ]
+                  }
+                }
+              },
+              "mark": {
+                "layout": "group"
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Portfolio vs benchmark contribution"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 9,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "daily-active",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "daily_active",
+                  "fields": [
+                    {
+                      "name": "session_day",
+                      "expression": "`session_day`"
+                    },
+                    {
+                      "name": "active_pnl",
+                      "expression": "`active_pnl`"
+                    },
+                    {
+                      "name": "direction",
+                      "expression": "`direction`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "session_day",
+                  "displayName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "active_pnl",
+                  "displayName": "Active P&L",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "direction",
+                  "displayName": "Direction",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Loss",
+                        "color": "#C0392B"
+                      },
+                      {
+                        "value": "Gain",
+                        "color": "#2A6FC4"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Daily active contribution"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "risk",
+      "displayName": "Risk",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "risk-title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# LEHNER FINANCE | Risk\n",
+                "\n",
+                "**SIMULATED DATA.** Volatility is annualised from daily returns using 252 trading days."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "risk-max-drawdown",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpis",
+                  "fields": [
+                    {
+                      "name": "max_drawdown",
+                      "expression": "`max_drawdown`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max_drawdown",
+                  "displayName": "Maximum drawdown",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  },
+                  "style": {
+                    "rules": [
+                      {
+                        "condition": {
+                          "operand": {
+                            "type": "data-value",
+                            "value": "0"
+                          },
+                          "operator": "<"
+                        },
+                        "color": {
+                          "themeColorType": "visualizationColors",
+                          "position": 2
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Maximum drawdown",
+                "showDescription": true,
+                "description": "Deepest fall from the desk's highest value so far in 2025"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-desk-volatility",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpis",
+                  "fields": [
+                    {
+                      "name": "desk_volatility",
+                      "expression": "`desk_volatility`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "desk_volatility",
+                  "displayName": "Desk volatility",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Desk volatility",
+                "showDescription": true,
+                "description": "Annualised, selected dates"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-benchmark-volatility",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpis",
+                  "fields": [
+                    {
+                      "name": "benchmark_volatility",
+                      "expression": "`benchmark_volatility`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "benchmark_volatility",
+                  "displayName": "Benchmark volatility",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Benchmark volatility",
+                "showDescription": true,
+                "description": "Annualised, selected dates"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-active-exposure",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "exposure",
+                  "fields": [
+                    {
+                      "name": "active_exposure",
+                      "expression": "`active_exposure`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "active_exposure",
+                  "displayName": "Active exposure",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Active exposure",
+                "showDescription": true,
+                "description": "Share of the desk held differently from the benchmark, by sector"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "drawdown",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "books",
+                  "fields": [
+                    {
+                      "name": "session_day",
+                      "expression": "`session_day`"
+                    },
+                    {
+                      "name": "drawdown",
+                      "expression": "`drawdown`"
+                    },
+                    {
+                      "name": "book",
+                      "expression": "`book`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "session_day",
+                  "displayName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "drawdown",
+                  "displayName": "Fall from peak",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "book",
+                  "displayName": "Book",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Desk",
+                        "color": "#2A6FC4"
+                      },
+                      {
+                        "value": "Benchmark",
+                        "color": "#6B7785"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Drawdown"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rolling-volatility",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "books",
+                  "fields": [
+                    {
+                      "name": "session_day",
+                      "expression": "`session_day`"
+                    },
+                    {
+                      "name": "volatility_20d",
+                      "expression": "`volatility_20d`"
+                    },
+                    {
+                      "name": "book",
+                      "expression": "`book`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "session_day",
+                  "displayName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "volatility_20d",
+                  "displayName": "Annualised volatility",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "book",
+                  "displayName": "Book",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Desk",
+                        "color": "#2A6FC4"
+                      },
+                      {
+                        "value": "Benchmark",
+                        "color": "#6B7785"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Rolling 20-day volatility",
+                "showDescription": true,
+                "description": "Starts once 20 trading days are available"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 5,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "worst_days",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "worst_days",
+                  "fields": [
+                    {
+                      "name": "session_day",
+                      "expression": "`session_day`"
+                    },
+                    {
+                      "name": "portfolio_daily_return",
+                      "expression": "`portfolio_daily_return`"
+                    },
+                    {
+                      "name": "benchmark_daily_return",
+                      "expression": "`benchmark_daily_return`"
+                    },
+                    {
+                      "name": "active_daily_return",
+                      "expression": "`active_daily_return`"
+                    },
+                    {
+                      "name": "main_sector",
+                      "expression": "`main_sector`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "session_day",
+                    "displayName": "Date"
+                  },
+                  {
+                    "fieldName": "portfolio_daily_return",
+                    "displayName": "Desk",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "benchmark_daily_return",
+                    "displayName": "Benchmark",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "active_daily_return",
+                    "displayName": "Active",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "main_sector",
+                    "displayName": "Weakest sector"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Worst five days for the desk"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "best_days",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "best_days",
+                  "fields": [
+                    {
+                      "name": "session_day",
+                      "expression": "`session_day`"
+                    },
+                    {
+                      "name": "portfolio_daily_return",
+                      "expression": "`portfolio_daily_return`"
+                    },
+                    {
+                      "name": "benchmark_daily_return",
+                      "expression": "`benchmark_daily_return`"
+                    },
+                    {
+                      "name": "active_daily_return",
+                      "expression": "`active_daily_return`"
+                    },
+                    {
+                      "name": "main_sector",
+                      "expression": "`main_sector`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "session_day",
+                    "displayName": "Date"
+                  },
+                  {
+                    "fieldName": "portfolio_daily_return",
+                    "displayName": "Desk",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "benchmark_daily_return",
+                    "displayName": "Benchmark",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "active_daily_return",
+                    "displayName": "Active",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "main_sector",
+                    "displayName": "Strongest sector"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Best five days for the desk"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 11,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "sector-concentration",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "weights",
+                  "fields": [
+                    {
+                      "name": "sector",
+                      "expression": "`sector`"
+                    },
+                    {
+                      "name": "weight",
+                      "expression": "`weight`"
+                    },
+                    {
+                      "name": "book",
+                      "expression": "`book`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sector",
+                  "displayName": "Sector",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "y": {
+                  "fieldName": "weight",
+                  "displayName": "Weight",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "book",
+                  "displayName": "Book",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Desk",
+                        "color": "#2A6FC4"
+                      },
+                      {
+                        "value": "Benchmark",
+                        "color": "#6B7785"
+                      }
+                    ]
+                  }
+                }
+              },
+              "mark": {
+                "layout": "group"
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Sector concentration",
+                "showDescription": true,
+                "description": "Weights on the latest trading day"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 16,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "data-quality",
+      "displayName": "Data Quality",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "data-quality-title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# LEHNER FINANCE | Data Quality\n",
+                "\n",
+                "**SIMULATED DATA.** Bad rows are quarantined with a reason. Gold is recomputed independently before a run can succeed."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-raw-rows",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "quality",
+                  "fields": [
+                    {
+                      "name": "raw_rows",
+                      "expression": "`raw_rows`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "raw_rows",
+                  "displayName": "Bronze rows",
+                  "format": {
+                    "type": "number",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Bronze rows"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-accepted-rows",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "quality",
+                  "fields": [
+                    {
+                      "name": "accepted_rows",
+                      "expression": "`accepted_rows`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "accepted_rows",
+                  "displayName": "Silver rows",
+                  "format": {
+                    "type": "number",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Silver rows"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-last-refresh",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "quality",
+                  "fields": [
+                    {
+                      "name": "last_refresh",
+                      "expression": "`last_refresh`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "last_refresh",
+                  "displayName": "Last successful refresh"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last successful refresh"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-duplicate-rows",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "quality",
+                  "fields": [
+                    {
+                      "name": "duplicate_rows",
+                      "expression": "`duplicate_rows`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "duplicate_rows",
+                  "displayName": "Duplicates removed",
+                  "format": {
+                    "type": "number",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Duplicates removed"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-null-rows",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "quality",
+                  "fields": [
+                    {
+                      "name": "null_rows",
+                      "expression": "`null_rows`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "null_rows",
+                  "displayName": "Null rows removed",
+                  "format": {
+                    "type": "number",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Null rows removed"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 5,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-failures",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "quality",
+                  "fields": [
+                    {
+                      "name": "failures",
+                      "expression": "`failures`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "failures",
+                  "displayName": "Failed checks",
+                  "format": {
+                    "type": "number",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Failed checks"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 5,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "quality-checks",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "checks",
+                  "fields": [
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    },
+                    {
+                      "name": "check_name",
+                      "expression": "`check_name`"
+                    },
+                    {
+                      "name": "result",
+                      "expression": "`result`"
+                    },
+                    {
+                      "name": "failures",
+                      "expression": "`failures`"
+                    },
+                    {
+                      "name": "detail",
+                      "expression": "`detail`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "layer",
+                    "displayName": "Layer"
+                  },
+                  {
+                    "fieldName": "check_name",
+                    "displayName": "Check"
+                  },
+                  {
+                    "fieldName": "result",
+                    "displayName": "Result"
+                  },
+                  {
+                    "fieldName": "failures",
+                    "displayName": "Failures",
+                    "format": {
+                      "type": "number",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "detail",
+                    "displayName": "Detail"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Checks on the latest run"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "quarantined-rows",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "quarantine",
+                  "fields": [
+                    {
+                      "name": "reject_reason",
+                      "expression": "`reject_reason`"
+                    },
+                    {
+                      "name": "session_day",
+                      "expression": "`session_day`"
+                    },
+                    {
+                      "name": "sector",
+                      "expression": "`sector`"
+                    },
+                    {
+                      "name": "ret",
+                      "expression": "`ret`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "reject_reason",
+                    "displayName": "Reason"
+                  },
+                  {
+                    "fieldName": "session_day",
+                    "displayName": "Date"
+                  },
+                  {
+                    "fieldName": "sector",
+                    "displayName": "Sector"
+                  },
+                  {
+                    "fieldName": "ret",
+                    "displayName": "Return",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Quarantined rows",
+                "showDescription": true,
+                "description": "Both defects were planted to test the rules"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 12,
+            "height": 4
+          }
+        }
+      ]
+    },
+    {
+      "name": "filters",
+      "displayName": "Filters",
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "filter-dates",
+            "queries": [
+              {
+                "name": "filter-dates-kpis",
+                "query": {
+                  "datasetName": "kpis",
+                  "parameters": [
+                    {
+                      "name": "date_range",
+                      "keyword": "date_range"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter-dates-books",
+                "query": {
+                  "datasetName": "books",
+                  "parameters": [
+                    {
+                      "name": "date_range",
+                      "keyword": "date_range"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter-dates-gap",
+                "query": {
+                  "datasetName": "gap",
+                  "parameters": [
+                    {
+                      "name": "date_range",
+                      "keyword": "date_range"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter-dates-cumulative_active",
+                "query": {
+                  "datasetName": "cumulative_active",
+                  "parameters": [
+                    {
+                      "name": "date_range",
+                      "keyword": "date_range"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter-dates-sector_totals",
+                "query": {
+                  "datasetName": "sector_totals",
+                  "parameters": [
+                    {
+                      "name": "date_range",
+                      "keyword": "date_range"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter-dates-sector_books",
+                "query": {
+                  "datasetName": "sector_books",
+                  "parameters": [
+                    {
+                      "name": "date_range",
+                      "keyword": "date_range"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter-dates-daily_active",
+                "query": {
+                  "datasetName": "daily_active",
+                  "parameters": [
+                    {
+                      "name": "date_range",
+                      "keyword": "date_range"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter-dates-worst_days",
+                "query": {
+                  "datasetName": "worst_days",
+                  "parameters": [
+                    {
+                      "name": "date_range",
+                      "keyword": "date_range"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter-dates-best_days",
+                "query": {
+                  "datasetName": "best_days",
+                  "parameters": [
+                    {
+                      "name": "date_range",
+                      "keyword": "date_range"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "date_range",
+                    "queryName": "filter-dates-kpis"
+                  },
+                  {
+                    "parameterName": "date_range",
+                    "queryName": "filter-dates-books"
+                  },
+                  {
+                    "parameterName": "date_range",
+                    "queryName": "filter-dates-gap"
+                  },
+                  {
+                    "parameterName": "date_range",
+                    "queryName": "filter-dates-cumulative_active"
+                  },
+                  {
+                    "parameterName": "date_range",
+                    "queryName": "filter-dates-sector_totals"
+                  },
+                  {
+                    "parameterName": "date_range",
+                    "queryName": "filter-dates-sector_books"
+                  },
+                  {
+                    "parameterName": "date_range",
+                    "queryName": "filter-dates-daily_active"
+                  },
+                  {
+                    "parameterName": "date_range",
+                    "queryName": "filter-dates-worst_days"
+                  },
+                  {
+                    "parameterName": "date_range",
+                    "queryName": "filter-dates-best_days"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Date range"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "range": {
+                    "dataType": "DATE",
+                    "min": {
+                      "value": "2025-01-01"
+                    },
+                    "max": {
+                      "value": "2025-12-31"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter-sectors",
+            "queries": [
+              {
+                "name": "filter-sectors-values",
+                "query": {
+                  "datasetName": "sector_list",
+                  "fields": [
+                    {
+                      "name": "sector",
+                      "expression": "`sector`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter-sectors-cumulative_active",
+                "query": {
+                  "datasetName": "cumulative_active",
+                  "parameters": [
+                    {
+                      "name": "sectors",
+                      "keyword": "sectors"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter-sectors-sector_totals",
+                "query": {
+                  "datasetName": "sector_totals",
+                  "parameters": [
+                    {
+                      "name": "sectors",
+                      "keyword": "sectors"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter-sectors-sector_books",
+                "query": {
+                  "datasetName": "sector_books",
+                  "parameters": [
+                    {
+                      "name": "sectors",
+                      "keyword": "sectors"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter-sectors-daily_active",
+                "query": {
+                  "datasetName": "daily_active",
+                  "parameters": [
+                    {
+                      "name": "sectors",
+                      "keyword": "sectors"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "sector",
+                    "displayName": "Sector (sector charts only)",
+                    "queryName": "filter-sectors-values"
+                  },
+                  {
+                    "parameterName": "sectors",
+                    "queryName": "filter-sectors-cumulative_active"
+                  },
+                  {
+                    "parameterName": "sectors",
+                    "queryName": "filter-sectors-sector_totals"
+                  },
+                  {
+                    "parameterName": "sectors",
+                    "queryName": "filter-sectors-sector_books"
+                  },
+                  {
+                    "parameterName": "sectors",
+                    "queryName": "filter-sectors-daily_active"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Sector (sector charts only)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        }
+      ]
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#F7F9FB",
+        "dark": "#1F272D"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#11171C"
+      },
+      "widgetBorderColor": {
+        "light": "#E1E6EC",
+        "dark": "#2C363E"
+      },
+      "fontColor": {
+        "light": "#14284B",
+        "dark": "#E8ECF0"
+      },
+      "selectionColor": {
+        "light": "#2A6FC4",
+        "dark": "#8ACAFF"
+      },
+      "visualizationColors": [
+        "#2A6FC4",
+        "#6B7785",
+        "#C0392B",
+        "#D98880",
+        "#14284B"
+      ],
+      "widgetHeaderAlignment": "LEFT"
+    }
+  }
+}
