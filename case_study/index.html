@@ -45,7 +45,7 @@ footer.w{padding-top:28px;padding-bottom:48px}footer p:first-child{border-top:4p
 </style></head><body>
 <header class="w">
 <h1>I scaled my Databricks project to 30 million rows. My own quality check crashed.</h1>
-<p class="dek">Spark was fine. The weak point was the safeguard I had added to prove the numbers were right. This is what broke, what I changed, and what turned out not to matter.</p>
+<p class="dek">Apache Spark was fine. The weak point was the safeguard I had added to prove the numbers were right. This is what broke, what I changed, and what turned out not to matter.</p>
 <p class="note by">By Bryan Lehner · December 2026 · All portfolios, returns and results here are simulated. No real fund or client is involved.</p>
 <figure class="hero">
 <h3>Time to check the results, in seconds</h3>
@@ -99,6 +99,19 @@ footer.w{padding-top:28px;padding-bottom:48px}footer p:first-child{border-top:4p
 <h3>After</h3><ol class="path" style="margin-bottom:0"><li>SQL checks every portfolio where the data already is</li><li>Only 100 portfolios are copied to Python</li><li class="good">Every timed run agreed to within a cent</li></ol>
 </div></div></section>
 
+<section><div class="w two"><div>
+<h2>Would more memory have been enough?</h2>
+<p>I later ran the full Python check on my DGX Spark, a desktop machine with 128 GB of memory. It got through all 30 million rows in two and a half minutes, and every portfolio matched.</p>
+<p>So the check can finish, with enough memory. But what it needs grows with the data, and a check shouldn’t depend on one big machine. I’m keeping the sample.</p>
+<p><a href="https://github.com/bryanlehner/databricks-portfolio-attribution/blob/main/scripts/run_scale_check.py">Run the same check yourself</a></p>
+</div><figure>
+<h3 style="margin-bottom:14px">Memory Python needed to check every row</h3>
+<h3>150,000 rows</h3><div class="bar o" style="margin-bottom:14px"><i style="width:0.7%"></i>0.3 GB</div>
+<h3>1.5 million rows</h3><div class="bar o" style="margin-bottom:14px"><i style="width:4%"></i>1.7 GB</div>
+<h3>30 million rows</h3><div class="bar o" style="margin-bottom:14px"><i style="width:76%"></i>32.4 GB</div>
+<figcaption>One run per size, on local Apache Spark with 8 processor cores and no GPU. Spark itself needed up to 12.3 GB more. This fits the out-of-memory explanation for the crash but doesn’t prove it, and it isn’t a speed comparison with Databricks.</figcaption>
+</figure></div></section>
+
 <section class="teal"><div class="w two"><div>
 <p class="big">6× faster</p>
 <h2>Fixing a mistake no longer means rebuilding everything</h2>
@@ -130,7 +143,7 @@ footer.w{padding-top:28px;padding-bottom:48px}footer p:first-child{border-top:4p
 </main>
 <footer class="w">
 <p><b>How it was built.</b> PySpark, Spark SQL, Delta, Unity Catalog, Lakeflow Jobs and Pipelines, AI/BI dashboards and Genie. The jobs and pipelines deploy from code. 50 automated tests run without a cloud account. I built it with Claude Code as an AI coding assistant.</p>
-<p>The code is in this project’s repository. My other work is at <a href="https://github.com/bryanlehner">github.com/bryanlehner</a>.</p>
+<p><a href="https://github.com/bryanlehner/databricks-portfolio-attribution">Read the code on GitHub</a>. My other work is at <a href="https://github.com/bryanlehner">github.com/bryanlehner</a>.</p>
 </footer>
 <script>{
 const $=i=>document.getElementById(i),usd=v=>(v<0?'-$':'$')+Math.abs(v).toLocaleString('en-US');
