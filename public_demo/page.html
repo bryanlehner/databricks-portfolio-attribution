@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Databricks portfolio attribution demo</title>
+<meta name="description" content="Why a simulated trading desk fell behind its benchmark. Interactive results exported from a Databricks lakehouse project by Bryan Lehner.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23007b9c'/%3E%3Cpath d='M2 6l5-2 3 3 4 6' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--ink:light-dark(#1a1817,#f6e9e4);--soft:light-dark(#5b4a45,#c9b3ab);--line:light-dark(#dfb9af,#4a3a34);--teal:light-dark(#007b9c,#1b9fc0);--claret:light-dark(#990f3d,#e8638a);--panel:light-dark(#fff3ef,#281e1a);--band:light-dark(#0d5e66,#0b3f45)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:90px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Libre Franklin",Arial,sans-serif;overflow-x:clip}
+.w{max-width:1180px;margin:auto;padding:0 clamp(16px,4vw,40px)}
+.sim{background:var(--ink);color:var(--bg);font-size:15px;padding:9px 0}
+header.w{padding-top:clamp(24px,4vw,44px)}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.05;font-weight:800;margin:0 0 16px;max-width:22ch;text-wrap:balance}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;font-weight:800;margin:0 0 12px;max-width:30ch;text-wrap:balance}
+h3{font-size:18px;line-height:1.3;margin:0 0 6px}
+p{margin:0 0 14px;max-width:68ch}a{color:var(--teal)}.teal a{color:#fff}
+:focus-visible{outline:3px solid var(--claret);outline-offset:3px}
+.dek{font-size:clamp(18px,2vw,21px);line-height:1.45}.note,figcaption{font-size:14px;color:var(--soft)}
+section{padding:clamp(32px,5vw,56px) 0;border-top:1px solid var(--line)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(28px,4vw,56px);align-items:start}
+.period{position:sticky;top:0;z-index:5;background:var(--bg);border-block:1px solid var(--line);padding:10px 0;margin-top:22px}
+.period .w{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,input,select{font:600 16px "Libre Franklin",Arial,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);min-height:44px;padding:0 14px;border-radius:0}
+button{cursor:pointer}button[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:light-dark(#fff,#0f1a1b)}
+.period label{font-size:15px;display:flex;align-items:center;gap:6px}.period input{padding:0 8px}
+.kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin:26px 0 20px}
+.kpi div{border-top:4px solid var(--ink);padding-top:10px}.kpi b{display:block;font-size:clamp(24px,3.2vw,38px);line-height:1.1;font-weight:800}.kpi span{font-size:15px;color:var(--soft)}
+figure{margin:0 0 8px}figcaption{margin-top:8px;max-width:72ch}
+svg{display:block;width:100%;height:280px;overflow:visible;touch-action:pan-y}svg.big{height:360px}
+svg text{font:14px "Libre Franklin",Arial,sans-serif;fill:var(--soft)}svg .k{font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:6px;stroke-linejoin:round}
+.key{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:15px;margin-bottom:6px}.key i{display:inline-block;width:20px;height:0;border-top:3px solid var(--c);vertical-align:4px;margin-inline-end:7px}.key i.d{border-top-style:dashed}
+.bars{display:grid;gap:12px;margin-top:14px}.row{display:grid;grid-template-columns:128px minmax(0,1fr);gap:4px 12px;align-items:center;font-size:15px}
+.div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);height:28px;position:relative}
+.div::after{content:"";position:absolute;left:50%;top:-6px;bottom:-6px;border-left:1px solid var(--ink)}
+.div span{display:flex;align-items:center;gap:8px;white-space:nowrap}.div span:first-child{flex-direction:row-reverse}
+.div i{display:block;height:28px;flex:none}.wt i{display:block;height:13px}.wt span{display:flex;align-items:center;gap:8px;font-size:14px;line-height:1.3}
+table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}th{text-align:left;font-weight:600;color:var(--soft)}th,td{padding:8px 10px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}.n{text-align:right}.n+td:not(.n),.n+th:not(.n){padding-left:14px}
+details{margin-top:18px}summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}summary::before{content:"+";font-weight:800;width:22px}details[open]>summary::before{content:"–"}
+.scroll,pre{overflow-x:auto}
+.ask{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:clamp(20px,3vw,40px);margin-top:20px}
+.qs{display:grid;gap:6px;align-content:start}.qs button{text-align:left;font-weight:400;padding:10px 14px;line-height:1.35}
+.ans{align-self:start;position:sticky;top:16px;background:var(--panel);padding:clamp(16px,2.5vw,28px)}.ans p{margin-bottom:8px}.ans pre{font:13px/1.5 Consolas,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.ans li{margin-bottom:4px}
+.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:26px;list-style:none;margin:22px 0 30px;padding:0}
+.flow li{background:var(--panel);padding:14px;position:relative;font-size:15px;line-height:1.4}.flow b{display:block;font-size:17px;margin-bottom:4px}
+.flow li+li::before{content:"→";position:absolute;left:-23px;top:12px;font-weight:800}
+.teal{background:var(--band);color:#fff;border:0}.teal .big{font-size:clamp(44px,8vw,84px);line-height:1;font-weight:800;margin:0 0 8px}
+.teal dl{margin:0}.teal dt{font-weight:800;font-size:18px}.teal dd{margin:2px 0 16px}
+#tip{position:fixed;z-index:9;pointer-events:none;background:var(--ink);color:var(--bg);padding:8px 11px;font-size:14px;line-height:1.45;white-space:nowrap}
+footer.w{padding-top:28px;padding-bottom:48px}
+@media(max-width:760px){.two,.ask{grid-template-columns:minmax(0,1fr)}.kpi{grid-template-columns:repeat(2,minmax(0,1fr))}.flow{grid-template-columns:minmax(0,1fr)}.flow li+li::before{content:"↓";left:14px;top:-25px}.row{grid-template-columns:112px minmax(0,1fr)}svg.big{height:290px}table{font-size:14px}
+.period{position:static}.period button{padding:0 11px}.period label{flex:1 1 40%}.period input{width:100%;padding:0 5px;font-size:16px;font-weight:400}.period label{flex-basis:100%}.period label input{flex:1}.ans{position:static}#sectors .row{grid-template-columns:minmax(0,1fr)}#sectors .div{height:24px}#sectors .div i{height:24px}}
+</style></head><body>
+<div class="sim"><div class="w"><b>Simulated data.</b> The desk, its positions and its results are fictional. Results exported from Databricks on __EXPORTED__; this page is not a live connection.</div></div>
+<header class="w">
+<h1>December turned a $17,362 lead into a $19,380 shortfall</h1>
+<p class="dek">A simulated trading desk and its benchmark each start 2025 with $1 million. The desk holds 30% in semiconductors, against the benchmark’s 20%. This page shows what that cost, and how a Databricks pipeline proves it to the cent.</p>
+<p class="note">By Bryan Lehner · <a href="https://github.com/bryanlehner/databricks-portfolio-attribution">Code on GitHub</a> · <a href="case-study.html">What broke at 30 million rows</a></p>
+</header>
+<main>
+<div>
+<div class="period"><div class="w" role="group" aria-label="Dates shown">
+<span id="presets" style="display:contents"></span>
+<label>From <input type="date" id="from"></label><label>To <input type="date" id="to"></label>
+</div></div>
+<div class="w">
+<div class="kpi" aria-live="polite" id="kpi"></div>
+<figure><h3>Desk’s lead or lag against its benchmark</h3><svg class="big" id="gap" tabindex="0" role="img"></svg>
+<figcaption>Dollar difference between the two accounts at each day’s close, from the start of 2025. Move over any chart for daily values, or use the arrow keys.</figcaption></figure>
+</div>
+<section style="margin-top:28px"><div class="w two">
+<div><h2>Which sectors made the difference</h2><p id="story"></p>
+<figure><div class="bars" id="sectors"></div>
+<figcaption>Dollars each sector added to, or took from, the gap over the dates shown. The bars add up to the change in the gap.</figcaption></figure></div>
+<div><h2>Where the desk took different bets</h2>
+<div class="key"><span style="--c:var(--teal)"><i></i>Desk</span><span style="--c:var(--soft)"><i></i>Benchmark</span></div>
+<div class="bars" id="weights"></div><p class="note" style="margin-top:10px">Share of each account by sector. Weights stay the same all year.</p></div>
+</div></section>
+<section><div class="w">
+<h2>Performance and risk</h2>
+<div class="key"><span style="--c:var(--teal)"><i></i>Desk</span><span style="--c:var(--soft)"><i class="d"></i>Benchmark</span></div>
+<div class="two" style="margin-top:14px">
+<figure><h3>Account value</h3><svg id="value" tabindex="0" role="img"></svg><figcaption>The axis does not start at zero.</figcaption></figure>
+<figure><h3>Fall from the highest value so far</h3><svg id="dd" tabindex="0" role="img"></svg><figcaption id="ddcap"></figcaption></figure>
+<figure><h3>Volatility over the previous 20 trading days</h3><svg id="vol" tabindex="0" role="img"></svg><figcaption id="volcap"></figcaption></figure>
+<div><h3>Five worst and five best days for the desk</h3><table><thead><tr><th>Day</th><th class="n">Desk</th><th class="n">Benchmark</th><th>Main sector</th></tr></thead><tbody id="days"></tbody></table></div>
+</div>
+<details><summary>Month-by-month figures for the full year</summary><div class="scroll"><table><thead><tr><th>Month</th><th class="n">Desk</th><th class="n">Benchmark</th><th class="n">Change in gap</th><th class="n">Gap at close</th></tr></thead><tbody id="months"></tbody></table></div></details>
+</div></section>
+</div>
+<section><div class="w">
+<h2>Questions Genie answered in plain English</h2>
+<p>Databricks’ Genie turns a question into SQL. I tested 14 questions, three times each, against known answers, and all 14 passed. These are recorded answers from __TESTED__. You can’t ask new questions here.</p>
+<div class="ask"><div class="qs" id="qs" role="group" aria-label="Recorded questions"></div><div class="ans" id="ans" aria-live="polite"></div></div>
+</div></section>
+<section><div class="w">
+<h2>The pipeline only publishes numbers it can defend</h2>
+<p>Bad rows are kept with a reason, never quietly fixed. An independent Python calculation must agree before a run can succeed.</p>
+<ol class="flow"><li><b>Daily files</b>Simulated returns and weights for six sectors</li><li><b>Bronze</b><span id="raw"></span> rows as they arrived, faults included</li><li><b>Silver</b><span id="clean"></span> clean rows. Rejected rows go to quarantine</li><li><b>Gold</b>Performance and attribution, checked before use</li><li><b>Dashboard and Genie</b>Charts, and answers in plain English</li></ol>
+<div class="two"><div><h3>Rows it refused</h3><table><thead><tr><th>Day</th><th>Sector</th><th>Reason</th></tr></thead><tbody id="quar"></tbody></table><p class="note" style="margin-top:10px">Both faults were planted to test the rules.</p></div>
+<div><h3 id="chk"></h3><table><thead><tr><th>Layer</th><th>Check</th><th>Result</th></tr></thead><tbody id="checks"></tbody></table></div></div>
+</div></section>
+<section class="teal"><div class="w two"><div><p class="big">30 million rows</p><h2>Then I scaled it up, and my own quality check crashed</h2><p>Spark was fine. The weak point was the safeguard that recalculated every row in Python. <a href="case-study.html">Read what broke and what I changed</a>.</p></div>
+<dl><dt>Checking the results: 5.9 seconds</dt><dd>It crashed before. SQL now checks every portfolio, and Python checks 100.</dd><dt>Correcting 99 portfolios: 10.2 seconds</dt><dd>It took 63.5 before. Only the affected portfolios are rebuilt.</dd><dt>Two of my ideas barely helped</dt><dd>The case study says which, and by how much.</dd></dl></div></section>
+</main>
+<footer class="w"><p>Built with PySpark, Spark SQL, Delta, Unity Catalog, Lakeflow Jobs and Pipelines, AI/BI dashboards and Genie, on Databricks Free Edition. I used Claude Code as an AI coding assistant.</p>
+<p><a href="https://github.com/bryanlehner/databricks-portfolio-attribution">Read the code on GitHub</a>. Simulated results are not investment advice.</p></footer>
+<div id="tip" hidden></div>
+<script id="data" type="application/json">__DATA__</script>
+<script>{
+const $=i=>document.getElementById(i),X=JSON.parse($('data').textContent),S=X.sectors,D=X.days.map(d=>({day:d[0],rd:d[1],rb:d[2],od:d[3],ob:d[4],vd:d[5],vb:d[6],dd:d[7],db:d[8],pd:d[9],pb:d[10]}));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const usd=v=>{const r=Math.round(v);return(r<0?'-$':'$')+Math.abs(r).toLocaleString('en-US')},sgn=v=>(Math.round(v)>0?'+':'')+usd(v),pct=(v,n=2)=>{const t=(v*100).toFixed(n);return(+t===0?(0).toFixed(n):t)+'%'};
+const date=(d,o={month:'short',day:'numeric'})=>new Date(d+'T00:00Z').toLocaleDateString('en-US',{...o,timeZone:'UTC'});
+const sum=a=>a.reduce((x,y)=>x+y,0),sd=a=>{const m=sum(a)/a.length;return Math.sqrt(sum(a.map(x=>(x-m)**2))/(a.length-1))*Math.sqrt(252)};
+D.forEach((d,i)=>{d.gap=d.vd-d.vb;const w=i>18?D.slice(i-19,i+1):0;d.sd=w?sd(w.map(x=>x.rd)):null;d.sb=w?sd(w.map(x=>x.rb)):null});
+const calc=R=>{const a=R[0],b=R[R.length-1],act=S.map((_,j)=>sum(R.map(d=>d.pd[j]-d.pb[j])));return{desk:b.vd/a.od-1,bench:b.vb/a.ob-1,gap:b.gap-(a.od-a.ob),dd:Math.min(...R.map(d=>d.dd)),act}};
+const tip=$('tip'),charts={};
+const chart=(id,R,series,fmt,label,opt={})=>{charts[id]={R,series,fmt,label,opt};draw(id)};
+const ticks=(lo,hi)=>{const raw=(hi-lo)/4||1,p=10**Math.floor(Math.log10(raw)),s=[1,2,2.5,5,10].map(m=>m*p).find(v=>v>=raw),a=Math.floor(lo/s+1e-9),b=Math.ceil(hi/s-1e-9),t=[];for(let i=a;i<=Math.max(b,a+1);i++)t.push(i*s);return t};
+const draw=id=>{const c=charts[id],svg=$(id),W=svg.clientWidth,H=svg.clientHeight;if(!c||!W)return;const{R,series,fmt,opt}=c,vals=series.flatMap(s=>R.map(s.get)).filter(v=>v!=null);
+if(!vals.length){svg.innerHTML='<text x="0" y="40">Needs 20 trading days of history. Choose later dates.</text>';c.geo=null;svg.setAttribute('aria-label','No data for these dates');return}
+const T=ticks(Math.min(...vals,...(opt.zero?[0]:[])),Math.max(...vals,...(opt.zero?[0]:[]))),lo=T[0],hi=T[T.length-1],L=opt.left||58,Q=12,U=22,B=26,x=i=>L+(R.length<2?.5:i/(R.length-1))*(W-L-Q),y=v=>U+(hi-v)/(hi-lo)*(H-U-B);
+let s=T.map(v=>`<line x1="${L}" x2="${W-Q}" y1="${y(v)}" y2="${y(v)}" stroke="var(--${v===0&&opt.zero?'ink':'line'})"/><text x="${L-8}" y="${y(v)+5}" text-anchor="end">${opt.tick(v)}</text>`).join('');
+const many=R.length>70;let last=-99;R.forEach((d,i)=>{const nm=i===0||d.day.slice(0,7)!==R[i-1].day.slice(0,7),want=many?nm:i%Math.max(1,Math.ceil(R.length/5))===0;if(want&&x(i)-last>58&&x(i)<W-34){s+=`<text x="${x(i)}" y="${H-4}">${many?date(d.day,{month:'short'}):date(d.day)}</text>`;last=x(i)}});
+const path=(g,k)=>{let p='',up=true;R.forEach((d,i)=>{const v=g(d);if(v==null){up=true;return}p+=(up?'M':'L')+x(i).toFixed(1)+' '+y(v).toFixed(1);up=false});return p};
+if(opt.split){const z=y(Math.min(hi,Math.max(lo,0))),n=R.length-1,p=path(series[0].get);
+s+=`<clipPath id="u"><rect x="0" y="0" width="${W}" height="${z}"/></clipPath><clipPath id="l"><rect x="0" y="${z}" width="${W}" height="${H}"/></clipPath>`+[['u','teal'],['l','claret']].map(([k,c])=>`<g clip-path="url(#${k})"><path d="${p}L${x(n)} ${z}L${x(0)} ${z}Z" fill="var(--${c})" opacity=".16"/><path d="${p}" fill="none" stroke="var(--${c})" stroke-width="3" stroke-linejoin="round"/></g>`).join('');
+const mk=[[n,R[n]]],hiI=R.reduce((m,d,i)=>d.gap>R[m].gap?i:m,0),nov=R.findIndex(d=>d.day==='2025-11-28');const ki=nov>-1?nov:hiI;if(ki>0&&x(n)-x(ki)>12)mk.unshift([ki,R[ki]]);
+s+=mk.map(([i,d],k)=>{const end=i===n,up=d.gap>=0;return`<circle cx="${x(i)}" cy="${y(d.gap)}" r="5" fill="var(--${up?'teal':'claret'})" stroke="var(--bg)" stroke-width="2"/><text class="k" x="${x(i)-(i/n>.35?12:0)}" y="${y(d.gap)+(end&&!up?-10:-10)}" text-anchor="${i/n>.35?'end':'start'}">${date(d.day)}: ${usd(Math.abs(d.gap))} ${up?'ahead':'behind'}</text>`}).join('')}
+else s+=[...series].reverse().map(q=>`<path d="${path(q.get)}" fill="none" stroke="var(--${q.c})" stroke-width="${q.dash?2:2.5}" ${q.dash?'stroke-dasharray="5 4"':''} stroke-linejoin="round"/>`).join('');
+s+=`<g class="x" visibility="hidden"><line y1="${U}" y2="${H-B}" stroke="var(--ink)"/>${series.map(q=>`<circle r="5" fill="var(--${q.c})" stroke="var(--bg)" stroke-width="2"/>`).join('')}</g>`;
+svg.innerHTML=s;svg.setAttribute('aria-label',c.label);c.geo={x,y,L,W,Q}};
+const show=(id,i)=>{const c=charts[id],g=c.geo;if(!g)return;const svg=$(id),R=c.R;c.i=i=Math.max(0,Math.min(R.length-1,i));const d=R[i],h=svg.querySelector('.x');h.setAttribute('visibility','visible');const l=h.querySelector('line');l.setAttribute('x1',g.x(i));l.setAttribute('x2',g.x(i));h.querySelectorAll('circle').forEach((o,k)=>{const v=c.series[k].get(d);o.setAttribute('visibility',v==null?'hidden':'inherit');if(v!=null){o.setAttribute('cx',g.x(i));o.setAttribute('cy',g.y(v))}});
+tip.innerHTML=`<b>${date(d.day,{month:'short',day:'numeric',year:'numeric'})}</b>`+c.series.map(q=>`<br>${q.n}: ${q.get(d)==null?'not yet available':c.fmt(q.get(d))}`).join('');tip.hidden=false;const b=svg.getBoundingClientRect(),px=b.left+g.x(i);tip.style.left=Math.max(6,Math.min(innerWidth-tip.offsetWidth-6,px+(px>innerWidth/2?-tip.offsetWidth-12:12)))+'px';tip.style.top=Math.max(6,b.top+8)+'px'};
+const hide=id=>{tip.hidden=true;$(id).querySelector('.x')?.setAttribute('visibility','hidden')};
+['gap','value','dd','vol'].forEach(id=>{const e=$(id);const at=v=>{const c=charts[id],g=c.geo;if(g)show(id,Math.round((v.clientX-e.getBoundingClientRect().left-g.L)/(g.W-g.L-g.Q)*(c.R.length-1)))};e.onpointermove=at;e.onpointerdown=at;e.onpointerleave=()=>hide(id);e.onblur=()=>hide(id);e.onfocus=()=>{if(e.matches(':focus-visible'))show(id,charts[id].R.length-1)};e.onkeydown=k=>{const m={ArrowLeft:-1,ArrowRight:1}[k.key];if(m){k.preventDefault();show(id,(charts[id].i??charts[id].R.length-1)+m)}else if(k.key==='Escape')hide(id)}});
+addEventListener('scroll',()=>tip.hidden=true,{passive:true});
+const first=D[0].day,end=D[D.length-1].day,P=[['Full year',first,end],['Jan to Nov',first,'2025-11-28'],['December','2025-12-01',end],['First half',first,'2025-06-30'],['Second half','2025-07-01',end]];
+$('presets').innerHTML=P.map((p,i)=>`<button type="button" data-i="${i}">${p[0]}</button>`).join('');
+const F=$('from'),O=$('to');[F,O].forEach(e=>{e.min=first;e.max=end});
+const render=(a,b)=>{const R=D.filter(d=>d.day>=a&&d.day<=b);if(!R.length){$('kpi').innerHTML='<p style="grid-column:1/-1">No trading days in those dates. Choose a wider range between January 2 and December 31, 2025.</p>';return}
+const k=calc(R),whole=R.length===D.length,span=whole?'In 2025':`From ${date(R[0].day)} to ${date(R[R.length-1].day)}`;
+document.querySelectorAll('#presets button').forEach((e,i)=>e.setAttribute('aria-pressed',P[i][1]===a&&P[i][2]===b));
+$('kpi').innerHTML=[[pct(k.desk),'Desk return'],[pct(k.bench),'Benchmark return'],[sgn(k.gap),'Change in the gap'],[pct(k.dd),'Desk’s deepest fall from its 2025 high']].map(([v,l])=>`<div><b>${v}</b><span>${l}</span></div>`).join('');
+const o=S.map((n,j)=>[n,k.act[j]]).sort((p,q)=>p[1]-q[1]),m=Math.max(...o.map(q=>Math.abs(q[1])))||1,lo=o[0],hi=o[o.length-1];
+$('story').textContent=`${span}, the desk ${k.gap<0?'lost':'gained'} ${usd(Math.abs(k.gap))} against its benchmark. `+(k.gap<0?`${lo[0]} cost it the most: ${usd(Math.abs(lo[1]))}.`:`${hi[0]} helped the most: ${usd(hi[1])}.`);
+$('sectors').innerHTML=o.map(([n,v])=>{const bar=`<i style="width:${Math.abs(v)/m*52}%;background:var(--${v<0?'claret':'teal'})"></i>${sgn(v)}`;return`<div class="row"><span>${n}</span><div class="div"><span>${v<0?bar:''}</span><span>${v<0?'':bar}</span></div></div>`}).join('');
+const two=(p,q)=>[{n:'Desk',c:'teal',get:p},{n:'Benchmark',c:'soft',dash:1,get:q}],per=v=>+(v*100).toFixed(1)+'%';
+chart('gap',R,[{n:'Gap',c:'ink',get:d=>d.gap}],v=>v<0?usd(-v)+' behind':usd(v)+' ahead',`Line chart of the gap. It ends at ${usd(R[R.length-1].gap)}.`,{zero:1,split:1,tick:v=>v?(v<0?'-':'')+'$'+Math.abs(v)/1000+'k':'$0'});
+chart('value',R,two(d=>d.vd,d=>d.vb),usd,`Account values. Desk ends at ${usd(R[R.length-1].vd)}, benchmark at ${usd(R[R.length-1].vb)}.`,{left:70,tick:v=>'$'+(v/1000).toLocaleString('en-US')+'k'});
+chart('dd',R,two(d=>d.dd,d=>d.db),v=>pct(v),`Drawdown. The desk’s deepest is ${pct(k.dd)}.`,{zero:1,tick:per});
+chart('vol',R,two(d=>d.sd,d=>d.sb),v=>pct(v,1),'Rolling 20-day annualized volatility for desk and benchmark.',{tick:per});
+$('ddcap').textContent=`Deepest over these dates: desk ${pct(k.dd)}, benchmark ${pct(Math.min(...R.map(d=>d.db)))}.`;
+$('volcap').textContent=(R.length>1?`Over all the dates shown: desk ${pct(sd(R.map(d=>d.rd)),1)}, benchmark ${pct(sd(R.map(d=>d.rb)),1)}. `:'')+'Annualized using 252 trading days.';
+const s=[...R].sort((p,q)=>p.rd-q.rd||(p.day<q.day?-1:1)),c=Math.min(5,Math.floor(R.length/2)),pick=(d,f)=>S[d.pd.indexOf(f(...d.pd))];
+$('days').innerHTML=[...s.slice(0,c).map(d=>[d,Math.min]),...s.slice(-c||s.length).reverse().map(d=>[d,Math.max])].map(([d,f])=>`<tr><td>${date(d.day)}</td><td class="n">${pct(d.rd)}</td><td class="n">${pct(d.rb)}</td><td>${pick(d,f)}</td></tr>`).join('');
+F.value=a;O.value=b};
+$('presets').onclick=e=>{const b=e.target.closest('button');if(b)render(P[b.dataset.i][1],P[b.dataset.i][2])};
+F.onchange=O.onchange=()=>{let a=F.value||first,b=O.value||end;if(a>b)[a,b]=[b,a];render(a,b)};
+$('weights').innerHTML=X.weights.map(([n,d,b])=>`<div class="row"><span>${n}</span><div class="wt"><span><i style="width:${d*250}%;background:var(--teal)"></i>${pct(d,0)}</span><span style="margin-top:2px"><i style="width:${b*250}%;background:var(--soft)"></i>${pct(b,0)}</span></div></div>`).join('');
+$('months').innerHTML=[...new Set(D.map(d=>d.day.slice(0,7)))].map(m=>{const R=D.filter(d=>d.day.startsWith(m)),k=calc(R);return`<tr><td>${date(m+'-01',{month:'long'})}</td><td class="n">${pct(k.desk)}</td><td class="n">${pct(k.bench)}</td><td class="n">${sgn(k.gap)}</td><td class="n">${sgn(R[R.length-1].gap)}</td></tr>`}).join('');
+const cap=s=>s[0].toUpperCase()+s.slice(1),words=s=>cap(s.replaceAll('_',' ').replace('pnl','P&L'));
+$('raw').textContent=(+X.quality[0]).toLocaleString('en-US');$('clean').textContent=(+X.quality[1]).toLocaleString('en-US');
+$('quar').innerHTML=X.quarantine.map(q=>`<tr><td>${date(q[1])}</td><td>${esc(q[2])}</td><td>${{duplicate:'Duplicate row',null_return:'Missing return'}[q[0]]||esc(words(q[0]))}</td></tr>`).join('');
+const ok=X.checks.filter(c=>c[2]).length;$('chk').textContent=ok===X.checks.length?`All ${ok} checks passed on the latest run`:`${ok} of ${X.checks.length} checks passed on the latest run`;
+$('checks').innerHTML=X.checks.map(c=>`<tr><td>${esc(cap(c[0]))}</td><td>${esc(words(c[1]))}</td><td>${c[2]?'✓ Passed':'✕ Failed'}</td></tr>`).join('');
+const rich=t=>{const b=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');let h='',li='';t.split('\n').forEach(l=>{if(l.startsWith('- '))li+=`<li>${b(l.slice(2))}</li>`;else{if(li)h+=`<ul>${li}</ul>`;li='';h+=`<p>${b(l)}</p>`}});return h+(li?`<ul>${li}</ul>`:'')};
+$('qs').innerHTML=X.genie.map((g,i)=>`<button type="button" data-i="${i}">${esc(g.q)}</button>`).join('');
+const ask=i=>{const g=X.genie[i];document.querySelectorAll('#qs button').forEach((e,j)=>e.setAttribute('aria-pressed',i===j));$('ans').innerHTML=`<h3>${esc(g.q)}</h3>${rich(g.a)}<p class="note">✓ Passed ${esc(g.r)}. Expected: ${esc(g.e)}</p>`+(g.sql?`<details><summary>SQL Genie wrote</summary><pre>${esc(g.sql)}</pre></details>`:'<p class="note">Genie declined, as it should, so there is no SQL.</p>')};
+$('qs').onclick=e=>{const b=e.target.closest('button');if(b){ask(+b.dataset.i);if(innerWidth<=760)$('ans').scrollIntoView({block:'start'})}};
+ask(0);render(first,end);
+const ro=new ResizeObserver(()=>Object.keys(charts).forEach(draw));ro.observe(document.body);
+}</script></body></html>
