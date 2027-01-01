@@ -23,3 +23,6 @@ resources/dashboard/*
 !resources/dashboard/portfolio_intelligence.lvdash.json
 docs/demo_script.md
 docs/current_state.md
+
+# Built by scripts/build_public_demo.py
+public_demo/site/

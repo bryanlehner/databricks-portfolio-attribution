@@ -1,0 +1,126 @@
+{
+  "project": {
+    "slug": "databricks-portfolio-attribution",
+    "caseStudyType": "product_design",
+    "title": "Databricks Portfolio Attribution",
+    "subtitle": "Why did a trading desk fall behind its benchmark, and can you trust the answer?",
+    "summary": "A trading desk finishes the year $19,380 behind the benchmark it is measured against. This project finds out why, proves the answer to the cent, and lets anyone ask about it in plain English. I built it on Databricks with simulated data, then scaled it to 30 million rows to see what would break.",
+    "role": "Data & AI Engineer",
+    "team": "Solo",
+    "tools": [
+      "Databricks",
+      "Apache Spark",
+      "PySpark",
+      "Spark SQL",
+      "Delta Lake",
+      "Unity Catalog",
+      "Lakeflow",
+      "AI/BI Dashboards",
+      "Genie",
+      "Python"
+    ],
+    "heroImage": "00-live-page.png",
+    "liveUrl": "https://databricks.lehnerdigital.net",
+    "published": false
+  },
+  "sections": [
+    {
+      "sectionType": "context",
+      "title": "The Question",
+      "content": "Fund managers are judged against a benchmark, usually a market index. When they fall behind, someone asks two questions: **why, and are you sure?**\n\nThe second one is harder. The answer is built from many daily figures. One missing or wrong row can change it, and the report will still look finished.\n\nThis project answers both for a fictional trading desk that starts 2025 with $1 million. All of its data is simulated, so everything can be shown publicly.",
+      "image": null,
+      "sortOrder": 0
+    },
+    {
+      "sectionType": "context",
+      "title": "Why a Fund Would Care",
+      "content": "**Investors ask why.** After a bad month, a fund has to explain what drove the loss. A wrong answer costs trust.\n\n**Big bets can hide behind good results.** This desk was ahead through November while holding 30% in semiconductors. Breaking results down by sector shows how much depends on one sector, though it can't predict a loss.\n\n**Everyone needs the same number.** Portfolio managers, risk teams and investor relations often work from separate reports. Here, they would share one set of checked figures.\n\n**What a real fund would need next:** individual holdings, short positions, borrowing and trading costs. Many hedge funds don't follow a benchmark, so they would also want results by strategy or trader. The approach to checking data would carry over, but the calculations would need extending.",
+      "image": null,
+      "sortOrder": 1
+    },
+    {
+      "sectionType": "solution",
+      "title": "What Databricks Is, and Why It Matters Here",
+      "content": "**Databricks is a cloud platform for storing, processing and analyzing large amounts of data.** It is built around Apache Spark, which splits big jobs across many machines.\n\nMany teams load data in one tool, calculate in another and report in a third. Each handoff is a chance for two people to end up with different numbers.\n\n**Databricks can keep all of it in one place.** Here, the raw data, the calculations, the quality checks, the dashboard and the AI assistant all work from the same set of tables. When the dashboard and the assistant give a figure, it comes from data that has already been checked.",
+      "image": null,
+      "sortOrder": 2
+    },
+    {
+      "sectionType": "problem",
+      "title": "The Challenge",
+      "content": "**Explain the gap exactly.** Adding up each day's percentage difference gives 1.83%. The real gap is 1.94%, because returns compound. An explanation that doesn't add up isn't one.\n\n**Handle bad data in the open.** Rows arrive late, twice or wrong. Quietly fixing them hides the problem.\n\n**Keep the AI honest.** An assistant that sounds confident and is slightly wrong is worse than none.",
+      "image": null,
+      "sortOrder": 3
+    },
+    {
+      "sectionType": "role",
+      "title": "My Role",
+      "content": "I designed and built the whole project: the data pipeline, the calculations, the quality checks, the dashboard, the AI assistant's setup and tests, and the public demo. I used Claude Code as an AI coding assistant.",
+      "image": null,
+      "sortOrder": 4
+    },
+    {
+      "sectionType": "feature_image",
+      "title": "The Answer: One Bad Month",
+      "content": "At the end of November the desk was $17,362 ahead. By December 31 it was $19,380 behind.",
+      "image": "01-lead-turned-into-shortfall.png",
+      "sortOrder": 5
+    },
+    {
+      "sectionType": "solution",
+      "title": "The Cause: One Big Bet",
+      "content": "The desk held 30% in semiconductors, against the benchmark's 20%. That helped for most of the year, then hurt when they sold off in December. Semiconductors were the largest single cause, at $10,861 for the full year.\n\nI measured each sector in dollars, using what each account was worth that morning. That way, the sectors add up to the gap to the cent.",
+      "image": "02-sectors.png",
+      "sortOrder": 6
+    },
+    {
+      "sectionType": "solution",
+      "title": "A Pipeline That Has to Prove Its Numbers",
+      "content": "Data moves through three stages. **Bronze** keeps every row as it arrived. **Silver** keeps only clean rows, and rejected ones are set aside with a reason. **Gold** holds the final results.\n\nGold is calculated twice, once in SQL and once in separate Python code. If the two differ by a cent or more, the run fails.",
+      "image": "03-pipeline-checks.png",
+      "sortOrder": 7
+    },
+    {
+      "sectionType": "solution",
+      "title": "When a Row Is Late, It Waits",
+      "content": "I built a second version that loads only new files, then sent it a missing row and a wrong number. It published through December 8, held the 9th and gave the reason. Later days waited, because each day's value builds on the one before.\n\nOnce the missing row and the correction arrived, it caught up and matched a full rebuild to the cent.",
+      "image": "04-late-row.png",
+      "sortOrder": 8
+    },
+    {
+      "sectionType": "solution",
+      "title": "At 30 Million Rows, My Own Check Crashed",
+      "content": "The demo has 1,500 rows. I ran the same calculations for 20,000 simulated portfolios, or 30 million rows. Spark was fine. The Python check I had added for safety crashed, most likely because it ran out of memory.\n\nNow SQL checks every portfolio, and Python fully recalculates a sample of 100. The cost is that an error outside the sample, if it still adds up, could be missed.",
+      "image": "05-check-crashed.png",
+      "sortOrder": 9
+    },
+    {
+      "sectionType": "feature_image",
+      "title": "Fixing a Mistake, Six Times Faster",
+      "content": "The first design rebuilt everything to correct a single number. The new one rebuilds only the portfolios affected.",
+      "image": "07-six-times-faster.png",
+      "sortOrder": 10
+    },
+    {
+      "sectionType": "testing",
+      "title": "An AI Assistant, Tested Like Code",
+      "content": "Genie, the Databricks assistant, turns a plain-English question into a database query. In the first round its query was right, but it wrote 13.99% when the answer rounds to 14.00%.\n\nSo I test it against known answers: **14 questions, three times each**. All 14 passed in the last run. Some are traps, such as asking how the desk's Nvidia position did. The data has no individual stocks, so the right answer is to say so.",
+      "image": "06-genie.png",
+      "sortOrder": 11
+    },
+    {
+      "sectionType": "results",
+      "title": "Results",
+      "content": "**The gap is explained to the cent:** $19,379.59, split across six sectors.\n\n**The check that crashed now takes 5.9 seconds** at 30 million rows.\n\n**Correcting 99 portfolios takes 10.2 seconds, down from 63.5.**\n\n**All 14 assistant questions passed**, three times each.",
+      "image": null,
+      "sortOrder": 12
+    },
+    {
+      "sectionType": "learnings",
+      "title": "Learnings",
+      "content": "**Load-test the safeguards, not just the pipeline.** The part I added to prove the numbers was the first to break.\n\n**Report what didn't help.** Reorganizing the tables made lookups no faster, and storing each row once cut build time by only about 9%. I kept both results in the write-up.\n\n**A right query can still produce a wrong sentence.** Test the words an AI writes, not only its math.\n\n**Still to build:** alerts when a day is held, a production setup, and access rules for each team.",
+      "image": null,
+      "sortOrder": 13
+    }
+  ]
+}
